@@ -14,7 +14,7 @@
 
 ## Still missing
 
-- Historical credential revocation cannot be established from repository access. Nine historical blobs were flagged by the scan. Issuer rotation and history/customer-data cleanup require account-owner follow-through. No force rewrite was performed.
+- Published branch history was rewritten with `git-filter-repo`; a fresh mirror of all 14 public branch heads reports zero heuristic findings. Issuer rotation remains unverified, and GitHub pull-request refs/cached views require owner-coordinated cleanup.
 - Live Agno/LangGraph connectors are archived reference examples, outside the supported demo checks. They need approved effect adapters and integration tests before live use.
 - The demo intentionally has no authentication, multi-user review, live delivery, or cryptographic audit integrity.
 

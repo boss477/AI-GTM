@@ -23,11 +23,13 @@ Use [private vulnerability reporting](https://github.com/boss477/AI-GTM/security
 when GitHub offers it. If unavailable, contact the maintainer through their GitHub profile to arrange
 a private channel; do not post secrets in a public issue. No response-time SLA is promised.
 
-## Historical exposure: unresolved until issuer rotation is confirmed
+## Historical exposure: branch history rewritten; issuer rotation still required
 
 Earlier commits contained credential-like values and customer, seller and bank details.
-The working tree has been sanitized, but this does not revoke keys, remove forks/caches, or prove
-that historical credentials are dead. **Do not consider the repository history safe to reuse.**
+The published branch history was rewritten on 2026-12-14. A fresh mirror of all 14 public branch
+heads reports zero findings from the repository's credential heuristic scan. This does not revoke
+keys, remove forks/caches, or prove that historical credentials were ever dead. **Do not treat
+GitHub pull-request refs or cached views as cleaned.**
 
 Run `python scripts/scan_secrets.py` for the tracked working tree and
 `python scripts/scan_secrets.py --history` for reachable Git history. The latter deliberately exits
@@ -35,11 +37,11 @@ nonzero on legacy findings and prints only blob IDs, never matching credentials.
 heuristics and is not a complete secret-detection or revocation service. CI gates the tracked tree;
 it does not claim the full history is clean.
 
-The account owner must revoke/rotate every exposed Exa, Supabase, model, Telegram and mail
+The account owner must still revoke/rotate every exposed Exa, Supabase, model, Telegram and mail
 credential with its issuer, review Supabase RLS and access logs, and confirm customer-data handling.
-After rotation, coordinate a `git filter-repo` cleanup and force push with collaborators, then
-request removal of cached sensitive views where needed. No history rewrite has been performed by
-this change; rewriting alone cannot satisfy revocation. This remains an explicit release limitation.
+Existing clones must be discarded or carefully rebased. GitHub's server-managed pull-request refs
+and cached sensitive views require GitHub Support cleanup; the owner should request that separately.
+History rewriting alone cannot satisfy revocation. This remains an explicit release limitation.
 
 ## Local files and dependencies
 

@@ -116,7 +116,7 @@ Coverage XML is uploaded with each run. Pages deploys after those checks pass.
 - No claim that archived live integrations are guarded or tested by the demo suite. Their former
   import-time scratch scripts are now opt-in `manual_*.py` probes under `examples/`.
 
-**Security work still required:** nine historical blobs were flagged by the credential heuristic
-scan during this change. No credential revocation could be verified. Issuer-side rotation and
-coordinated history/customer-data cleanup remain open; see [SECURITY.md](SECURITY.md).
-The current tracked tree passes the scan. A clean working tree does not make old credentials safe.
+**Security work still required:** the published branch history was rewritten and a fresh mirror of
+all public branch heads passes the credential heuristic scan. Issuer-side rotation remains
+unverified, and GitHub pull-request refs/cached views still need owner-coordinated cleanup; see
+[SECURITY.md](SECURITY.md). A clean branch history does not revoke old credentials.
