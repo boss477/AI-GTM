@@ -54,7 +54,7 @@ line_items = [
     {
         "sno":            2,
         "description":    "PORTO DINING CHAIR",
-        "picture":        "https://uiqzkfawnswsrhxkambl.supabase.co/storage/v1/object/public/chairs/sample_chair.jpg",
+        "picture":        "https://example.invalid/sample-chair.jpg",
         "size":           "W: 500 X H: 870 X D: 560",
         "upholstery_top": "FABRIC – BEIGE",
         "base":           "SOLID WOOD",
