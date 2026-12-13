@@ -1,33 +1,32 @@
 # Contributing
 
-Thanks for helping. AI-GTM runs agents that can touch real services (search, databases, e-mail,
-messaging), so changes are reviewed with that in mind.
+Install Python 3.10+ and run:
 
-## Ground rules
-
-- Be kind. This project follows the [Code of Conduct](CODE_OF_CONDUCT.md).
-- Open an issue before a large change so we can agree on the approach.
-- Keep pull requests focused: one change, one reason.
-- **Never commit credentials**, customer data or generated invoices. Read keys from the environment
-  and add new variables to [.env.example](.env.example).
-- Keep approval gates in front of any action that sends something outside the system.
-
-## Setup
-
-See [Setup in the README](README.md#setup).
-
-## Before you open a pull request
-
-```bash
-python -m compileall -q strategist_agent hunter_agent furniture-agent invoice_system dashboard unified_agent.py unified_toolkit.py telegram_app.py
+```sh
+python -m venv .venv
+# Activate: source .venv/bin/activate (POSIX), .venv\Scripts\Activate.ps1 (PowerShell)
+python -m pip install -e '.[dev]'
+python -m ruff check .
+python -m ruff format --check gtm tests scripts
+python -m mypy
+python -m pytest
+python scripts/coverage_badge.py
+python scripts/scan_secrets.py
 ```
 
-CI runs the same syntax check and a credential scan across the repository.
+Tests block socket connections and use isolated temporary databases. Keep coverage at or above 90%.
+Commit the regenerated coverage badge when coverage changes. CI verifies it against the measured
+number and uploads coverage.xml. CI also builds Docker and smoke-tests the running HTTP gate.
 
-- Add a line under **Unreleased** in [CHANGELOG.md](CHANGELOG.md).
-- Update the README if the change is user-facing.
+Small PRs welcome. Follow the [Code of Conduct](CODE_OF_CONDUCT.md). Never commit credentials,
+customer data or generated customer invoices. Add environment variables to `.env.example`.
+Keep new effects behind the queue's explicit approval transition; model output is never approval.
+Do not introduce a direct tool execution route. Changes to live integrations in `examples/` require
+their own integration validation and must not be presented as covered by the offline suite.
 
-## Commit messages
+To regenerate the actual screenshot and 30-second GIF, install optional authoring dependencies
+`playwright` and `Pillow`, run `python -m playwright install chromium`, then
+`python scripts/capture_demo.py`. It starts an isolated temporary app, exercises all three agents,
+downloads a PDF, checks the mobile layout and captures the real browser UI.
 
-Short, imperative, with a type prefix: `feat:`, `fix:`, `docs:`, `test:`, `chore:`, `ci:`,
-`refactor:`, `security:`.
+Use short commits with `feat:`, `fix:`, `docs:`, `test:`, `ci:`, `refactor:` or `security:` prefixes.
