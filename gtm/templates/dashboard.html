@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf }}">
+  <title>AI-GTM · Approval workbench</title>
+  <link rel="stylesheet" href="/static/demo.css">
+  <script src="/static/demo.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="/">AI<span>↗</span>GTM</a><span class="pill">● OFFLINE FIXTURE DEMO</span><span>LOCAL WORKSPACE / 01</span></header>
+  <main>
+    <div class="eyebrow">RESEARCH → PLAN → APPROVE → EXECUTE</div>
+    <h1>Good strategy needs<br>a human green light.</h1>
+    <p class="intro">Three agents. One approval queue. Every decision leaves a trace.<br>Explore seeded leads, draft a strategy, and generate a real invoice PDF.</p>
+    <div class="notice">SANDBOX <span>No API keys · No email sent · Synthetic data only · Outputs stay on this machine</span></div>
+    <section class="metrics"><div><strong id="pending">3</strong> awaiting approval</div><div><strong id="completed">0</strong> executed locally</div><div><strong id="events">3</strong> audit events</div><div><strong>0</strong> external calls</div></section>
+    <div class="section-head"><h2>01 / Approval queue</h2><span>Inspect the input → approve → execute</span></div>
+    <p id="message" role="status" aria-live="polite"></p>
+    <section id="plans" aria-label="Approval queue"></section>
+    <div class="proposals"><span>Propose another fixture plan</span>{% for kind in kinds %}<button data-propose="{{ kind }}">+ {{ kind|title }}</button>{% endfor %}</div>
+    <div class="section-head"><h2>02 / Decision trail</h2><span>Append-only in the application · UTC timestamps</span></div>
+    <section class="trail"><table><thead><tr><th>EVENT</th><th>PLAN</th><th>ACTOR</th><th>UTC / DETAIL</th></tr></thead><tbody id="audit"></tbody></table></section>
+    <footer>Approval is an explicit local action. This demo has no authentication; keep it on localhost.<br>Deterministic fixture adapters stand in for live Agno / LangGraph integrations.</footer>
+  </main>
+</body>
+</html>
