@@ -9,7 +9,7 @@ import urllib.request
 
 client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 base = "http://127.0.0.1:5000"
-for attempt in range(30):
+for _attempt in range(30):
     try:
         page = client.open(base + "/", timeout=2).read().decode()
         break
