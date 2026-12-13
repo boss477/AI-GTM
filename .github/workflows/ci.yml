@@ -71,7 +71,7 @@ jobs:
         run: |
           mkdir -p site/images
           cp docs/images/approval-gate.png docs/images/approval-flow.gif site/images/
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
