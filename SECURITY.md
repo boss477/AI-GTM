@@ -48,3 +48,8 @@ are ignored. Reset **synthetic demo state only** with `docker compose down -v`.
 `.dockerignore` admits only the supported package and its manifest, so examples and local secrets
 cannot enter the image. The container runs as an unprivileged user with all Linux capabilities dropped.
 Dependabot checks the package, retained example manifests and GitHub Actions weekly.
+
+The supported demo environment (including test dependencies) was checked with `pip-audit` on
+2026-12-14 after updating Flask to 3.1.3, pytest to 9.0.3 and pypdf to 6.21.4. No known
+vulnerabilities were reported for its published dependencies at that time. The local `ai-gtm`
+package itself is not a PyPI audit target. Archived example environments were not certified.

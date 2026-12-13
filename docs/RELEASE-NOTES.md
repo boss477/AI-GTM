@@ -9,6 +9,7 @@
 - One CI workflow including Pages deployment; coverage badge checked against measured data.
 - Actual UI screenshot and 30-second GIF, reused on the README and project homepage.
 - Live prototypes isolated under examples; scratch tests converted to explicit manual probes.
+- Updated vulnerable dependency pins; pip-audit found no known vulnerabilities in the supported environment.
 - Sanitized invoice sample business details, ignored local output, redacted secret scanning and accurate security policy.
 
 ## Still missing
