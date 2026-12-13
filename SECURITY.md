@@ -1,34 +1,50 @@
-# Security Policy
+# Security policy
 
-## Supported versions
+## Supported surface
 
-Security fixes go into the `main` branch.
+Security fixes target `main`, specifically the local fixture workbench in `gtm/`.
+Archived `examples/` are reference integrations, not production-supported services, and bypass the
+demo queue. Do not give them live credentials without reviewing and adding approval enforcement.
 
-## Reporting a vulnerability
+The demo binds to localhost (Docker publishes only 127.0.0.1), uses no API keys, makes no outbound
+calls, never sends email, and stores only synthetic data. POST actions require a same-session CSRF
+token; cookies are HttpOnly and SameSite=Strict. Trusted-host checks mitigate DNS rebinding.
+This is a single-user local demo with **no authentication or reviewer identity verification**.
+Do not expose it through a tunnel, reverse proxy, or public interface.
 
-Please **do not open a public issue** for security problems. Report them privately through
-[GitHub's private vulnerability reporting](https://github.com/boss477/AI-GTM/security/advisories/new).
-Include steps to reproduce and the impact.
+Plans have immutable input snapshots. Approval, execution, outputs and ordered audit events are
+stored in SQLite transactions. Concurrent execution is serialized; an executed or failed plan cannot
+be replayed. Audit rows reject SQL UPDATE/DELETE, but a person who controls the database file can
+replace it or drop triggers. The audit log is **not cryptographically tamper-evident**.
 
-You will get an acknowledgment within a week. Once a fix lands, you will be credited in the
-changelog unless you prefer to stay anonymous.
+## Reporting
 
-## Secrets
+Use [private vulnerability reporting](https://github.com/boss477/AI-GTM/security/advisories/new)
+when GitHub offers it. If unavailable, contact the maintainer through their GitHub profile to arrange
+a private channel; do not post secrets in a public issue. No response-time SLA is promised.
 
-- All credentials are read from environment variables (see [.env.example](.env.example)). `.env` is
-  git-ignored. CI fails if a Supabase or Exa credential is committed anywhere in the repository.
-- **Credentials that were committed in earlier versions must be treated as compromised** even though
-  the current code no longer contains them: Git history keeps them. Rotate the Exa API key and the
-  Supabase keys of each project, and confirm Row Level Security is enabled on every table so the
-  `anon` key cannot read or write data it should not.
-- Use the Supabase `service_role` key only on a trusted server, never in a browser or a public
-  repository.
+## Historical exposure: unresolved until issuer rotation is confirmed
 
-## Operational notes
+Earlier commits contained credential-like values and customer, seller and bank details.
+The working tree has been sanitized, but this does not revoke keys, remove forks/caches, or prove
+that historical credentials are dead. **Do not consider the repository history safe to reuse.**
 
-| Area                 | Guidance                                                                                                                     |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Flask apps           | The debugger is off unless `FLASK_DEBUG=1`. It allows remote code execution; never enable it on a reachable host.           |
-| Agents and tools     | Agents act through explicit tools. Keep approval gates before any external action such as sending e-mail or messages.       |
-| Generated invoices   | `invoice_system/invoices/` holds generated PDFs that can contain customer and bank details. New files are git-ignored, but PDFs committed earlier were removed from the current tree but **remain in Git history** until the history is rewritten; treat any customer or bank details in them as exposed. |
-| Dependencies         | Agno and LangGraph are installed from PyPI; report their vulnerabilities upstream. `.github/dependabot.yml` keeps the pinned requirements current. |
+Run `python scripts/scan_secrets.py` for the tracked working tree and
+`python scripts/scan_secrets.py --history` for reachable Git history. The latter deliberately exits
+nonzero on legacy findings and prints only blob IDs, never matching credentials. The scan uses
+heuristics and is not a complete secret-detection or revocation service. CI gates the tracked tree;
+it does not claim the full history is clean.
+
+The account owner must revoke/rotate every exposed Exa, Supabase, model, Telegram and mail
+credential with its issuer, review Supabase RLS and access logs, and confirm customer-data handling.
+After rotation, coordinate a `git filter-repo` cleanup and force push with collaborators, then
+request removal of cached sensitive views where needed. No history rewrite has been performed by
+this change; rewriting alone cannot satisfy revocation. This remains an explicit release limitation.
+
+## Local files and dependencies
+
+`.demo/`, `.env*` (except `.env.example`), generated PDFs, SQLite databases and coverage outputs
+are ignored. Reset **synthetic demo state only** with `docker compose down -v`.
+`.dockerignore` admits only the supported package and its manifest, so examples and local secrets
+cannot enter the image. The container runs as an unprivileged user with all Linux capabilities dropped.
+Dependabot checks the package, retained example manifests and GitHub Actions weekly.
