@@ -36,6 +36,10 @@ jobs:
         run: |
           python scripts/coverage_badge.py
           git diff --exit-code -- docs/images/coverage.svg
+      - name: Verify repository-hosted badges
+        run: |
+          python scripts/badges.py
+          git diff --exit-code -- docs/images/*\.svg
       - uses: actions/upload-artifact@v4
         with:
           name: coverage-python-${{ matrix.python }}

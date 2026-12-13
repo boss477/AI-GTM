@@ -6,12 +6,12 @@
 
 [![CI](https://github.com/boss477/AI-GTM/actions/workflows/ci.yml/badge.svg)](https://github.com/boss477/AI-GTM/actions/workflows/ci.yml)
 [![Coverage](docs/images/coverage.svg)](https://github.com/boss477/AI-GTM/actions/workflows/ci.yml)
-[![MIT license](https://img.shields.io/github/license/boss477/AI-GTM)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
-[![Docker](https://img.shields.io/badge/Docker-demo-2496ED?logo=docker&logoColor=white)](Dockerfile)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
-[![Last commit](https://img.shields.io/github/last-commit/boss477/AI-GTM)](https://github.com/boss477/AI-GTM/commits/main)
-[![Ruff](https://img.shields.io/badge/lint-ruff-D7FF64)](https://docs.astral.sh/ruff/)
+[![MIT license](docs/images/license.svg)](LICENSE)
+[![Python 3.10+](docs/images/python.svg)](pyproject.toml)
+[![Docker](docs/images/docker.svg)](Dockerfile)
+[![PRs welcome](docs/images/prs.svg)](CONTRIBUTING.md)
+[![Last commit](docs/images/last-commit.svg)](https://github.com/boss477/AI-GTM/commits/main)
+[![Ruff](docs/images/ruff.svg)](https://docs.astral.sh/ruff/)
 
 ## See the gate in 30 seconds
 
