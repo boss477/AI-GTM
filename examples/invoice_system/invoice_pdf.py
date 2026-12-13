@@ -1,6 +1,6 @@
 """
 invoice_pdf.py  –  Performa Invoice Generator
-Matches the Shearling Skins Pvt Ltd PI format exactly.
+Matches the Example Workspace Ltd PI format exactly.
 """
 
 import os
@@ -409,9 +409,9 @@ def generate_invoice(invoice_number, customer_name, customer_email, total_amount
     Builds a minimal PI with one line-item from the old parameters.
     """
     seller = {
-        "name":    "SHEARLING SKINS PVT LTD",
-        "address": "PLOT NO 84 SECTOR 8 IMT MANESAR GURGAON(HR) PINCODE-122052",
-        "gstin":   "06AALCS1032L1ZC",
+        "name":    "EXAMPLE WORKSPACE LTD",
+        "address": "123 Example Street",
+        "gstin":   "DEMO-TAX-ID",
     }
     customer = {
         "name":           customer_name,
@@ -420,12 +420,12 @@ def generate_invoice(invoice_number, customer_name, customer_email, total_amount
         "mobile":         "",
         "email":          customer_email,
     }
-    contact = {"person": "Ms. TANNU PHOGAT", "mobile": "9910088313", "email": "be1@shearling.in"}
+    contact = {"person": "Example Contact", "mobile": "0000000000", "email": "billing@example.invalid"}
     bank_details = {
-        "beneficiary_name": "SHEARLING SKINS PVT LTD",
-        "bank_name":        "DEUTSCHE BANK",
-        "account_no":       "100041596120019",
-        "ifsc_code":        "DEUT0784PBC",
+        "beneficiary_name": "EXAMPLE WORKSPACE LTD",
+        "bank_name":        "EXAMPLE BANK",
+        "account_no":       "DEMO-NOT-AN-ACCOUNT",
+        "ifsc_code":        "DEMO-IFSC",
     }
     line_items = [{
         "sno":           1,

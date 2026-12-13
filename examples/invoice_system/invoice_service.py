@@ -32,22 +32,22 @@ supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 # Default seller / bank info (override via DB or env)
 # ─────────────────────────────────────────────
 DEFAULT_SELLER = {
-    "name":    os.getenv("SELLER_NAME",    "SHEARLING SKINS PVT LTD"),
-    "address": os.getenv("SELLER_ADDRESS", "PLOT NO 84 SECTOR 8 IMT MANESAR GURGAON(HR) PINCODE-122052"),
-    "gstin":   os.getenv("SELLER_GSTIN",   "06AALCS1032L1ZC"),
+    "name":    os.getenv("SELLER_NAME",    "EXAMPLE WORKSPACE LTD"),
+    "address": os.getenv("SELLER_ADDRESS", "123 Example Street"),
+    "gstin":   os.getenv("SELLER_GSTIN",   "DEMO-TAX-ID"),
 }
 
 DEFAULT_CONTACT = {
-    "person": os.getenv("CONTACT_PERSON", "Ms. TANNU PHOGAT"),
-    "mobile": os.getenv("CONTACT_MOBILE", "9910088313"),
-    "email":  os.getenv("CONTACT_EMAIL",  "be1@shearling.in"),
+    "person": os.getenv("CONTACT_PERSON", "Example Contact"),
+    "mobile": os.getenv("CONTACT_MOBILE", "0000000000"),
+    "email":  os.getenv("CONTACT_EMAIL",  "billing@example.invalid"),
 }
 
 DEFAULT_BANK = {
-    "beneficiary_name": os.getenv("BANK_BENEFICIARY", "SHEARLING SKINS PVT LTD"),
-    "bank_name":        os.getenv("BANK_NAME",        "DEUTSCHE BANK"),
-    "account_no":       os.getenv("BANK_ACCOUNT",     "100041596120019"),
-    "ifsc_code":        os.getenv("BANK_IFSC",        "DEUT0784PBC"),
+    "beneficiary_name": os.getenv("BANK_BENEFICIARY", "EXAMPLE WORKSPACE LTD"),
+    "bank_name":        os.getenv("BANK_NAME",        "EXAMPLE BANK"),
+    "account_no":       os.getenv("BANK_ACCOUNT",     "DEMO-NOT-AN-ACCOUNT"),
+    "ifsc_code":        os.getenv("BANK_IFSC",        "DEMO-IFSC"),
 }
 
 

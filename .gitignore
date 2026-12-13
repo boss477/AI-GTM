@@ -30,3 +30,15 @@ great.md
 !.env.example
 invoice_system/invoices/
 invoice_system/*.pdf
+
+# Demo state and verification outputs
+.demo/
+*.sqlite3
+*.sqlite3-*
+*.egg-info/
+.coverage*
+coverage.xml
+htmlcov/
+.mypy_cache/
+examples/**/invoices/
+examples/**/*.pdf

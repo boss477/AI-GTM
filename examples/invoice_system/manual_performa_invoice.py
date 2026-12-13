@@ -11,30 +11,30 @@ sys.path.insert(0, os.path.dirname(__file__))
 from invoice_pdf import generate_performa_invoice
 
 seller = {
-    "name":    "SHEARLING SKINS PVT LTD",
-    "address": "PLOT NO 84 SECTOR 8 IMT MANESAR GURGAON(HR) PINCODE-122052",
-    "gstin":   "06AALCS1032L1ZC",
+    "name":    "EXAMPLE WORKSPACE LTD",
+    "address": "123 Example Street",
+    "gstin":   "DEMO-TAX-ID",
 }
 
 customer = {
-    "name":           "STUDIONKON VENTURES",
-    "contact_person": "BHAVUK",
-    "address":        "UDYOG VIHAR GURUGRAM HARYANA 204101",
-    "mobile":         "9810915985",
-    "email":          "prfactory@studiokon.com",
+    "name":           "EXAMPLE CUSTOMER",
+    "contact_person": "Example Buyer",
+    "address":        "456 Fixture Avenue",
+    "mobile":         "0000000000",
+    "email":          "buyer@example.invalid",
 }
 
 contact = {
-    "person": "Ms. TANNU PHOGAT",
-    "mobile": "9910088313",
-    "email":  "be1@shearling.in",
+    "person": "Example Contact",
+    "mobile": "0000000000",
+    "email":  "billing@example.invalid",
 }
 
 bank_details = {
-    "beneficiary_name": "SHEARLING SKINS PVT LTD",
-    "bank_name":        "DEUTSCHE BANK",
-    "account_no":       "100041596120019",
-    "ifsc_code":        "DEUT0784PBC",
+    "beneficiary_name": "EXAMPLE WORKSPACE LTD",
+    "bank_name":        "EXAMPLE BANK",
+    "account_no":       "DEMO-NOT-AN-ACCOUNT",
+    "ifsc_code":        "DEMO-IFSC",
 }
 
 line_items = [
@@ -54,7 +54,7 @@ line_items = [
     {
         "sno":            2,
         "description":    "PORTO DINING CHAIR",
-        "picture":        "https://uiqzkfawnswsrhxkambl.supabase.co/storage/v1/object/public/chairs/sample_chair.jpg",
+        "picture":        "https://example.invalid/sample-chair.jpg",
         "size":           "W: 500 X H: 870 X D: 560",
         "upholstery_top": "FABRIC – BEIGE",
         "base":           "SOLID WOOD",
