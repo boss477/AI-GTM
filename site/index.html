@@ -1,121 +1,23 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI-GTM, a go-to-market strategy workbench</title>
-<meta name="description" content="AI-GTM turns market signals into approved go-to-market work: a strategy workbench for research, planning, approval and execution, with explicit approval gates.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@800&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
-</head>
-<body>
-<a class="skip" href="#main">Skip to content</a>
-
-<div class="container">
-  <header class="nav">
-    <a class="wordmark" href="#main">AI-GTM</a>
-    <nav aria-label="Page">
-      <ul>
-        <li><a href="#parts">Components</a></li>
-        <li><a href="#rules">Principles</a></li>
-        <li><a href="#run">Set up</a></li>
-        <li><a href="https://github.com/boss477/AI-GTM">GitHub</a></li>
-      </ul>
-    </nav>
-  </header>
-
-  <section class="hero" id="main">
-    <div>
-      <h1>Market signals in, <span class="misreg" data-text="approved">approved</span> work out</h1>
-      <p class="lead">A strategy workbench for research, planning, approval and execution.</p>
-      <div class="actions">
-        <a class="btn btn--primary" href="https://github.com/boss477/AI-GTM">Clone the workbench</a>
-        <a class="btn btn--secondary" href="#parts">See the components</a>
-      </div>
-    </div>
-    <figure>
-      <ol class="plan" aria-label="The strategy workflow, a diagram of the real system">
-        <li>Market signal</li>
-        <li>Research brief</li>
-        <li>Strategist agent</li>
-        <li class="gate">Approved campaign plan</li>
-        <li>Tool execution</li>
-        <li>Outcome feedback</li>
-      </ol>
-      <figcaption>Feedback returns to the research brief.</figcaption>
-    </figure>
-  </section>
-</div>
-
-<main>
-<section class="parts" id="parts">
-  <div class="container">
-    <h2>Five working parts</h2>
-    <ul class="rows">
-      <li class="cols"><h3>Strategist agent</h3><p>Strategy workflows and tools.</p><small>strategist_agent/</small></li>
-      <li class="cols"><h3>Hunter agent</h3><p>Lead hunting with Exa search and Supabase storage.</p><small>hunter_agent/</small></li>
-      <li class="cols"><h3>Furniture agent</h3><p>Lead scoring, a Streamlit screen and a Telegram bot.</p><small>furniture-agent/</small></li>
-      <li class="cols"><h3>Invoice system</h3><p>Invoices and proformas as PDFs, e-mailed on a schedule.</p><small>invoice_system/</small></li>
-      <li class="cols"><h3>ARIA</h3><p>One agent with the strategist, hunter and invoice skills.</p><small>unified_agent.py</small></li>
-    </ul>
-  </div>
-</section>
-
-<section class="band grained">
-  <div class="container">
-    <p>No external action without an explicit approval.</p>
-    <p>The gate sits between the plan and the tools that carry it out.</p>
-  </div>
-</section>
-
-<section class="rules" id="rules">
-  <div class="container cols">
-    <div class="rules__text">
-      <h2>Four rules it keeps</h2>
-    </div>
-    <ol>
-      <li>Agent reasoning is visible and reviewable</li>
-      <li>Approval gates come before external actions</li>
-      <li>Tool boundaries and credentials are documented</li>
-      <li>Research stays tied to an executable next step</li>
-    </ol>
-  </div>
-</section>
-
-<section class="run" id="run">
-  <div class="container cols">
-    <div class="run__text">
-      <h2>Set it up with Python</h2>
-      <p class="lead">Every credential comes from your own environment file.</p>
-      <div class="actions"><a class="btn btn--secondary" href="https://github.com/boss477/AI-GTM#setup">Read the setup notes</a></div>
-    </div>
-    <figure>
-      <pre tabindex="0" aria-label="Setup commands"><code>git clone https://github.com/boss477/AI-GTM.git
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI-GTM · Human-approved GTM work</title>
+<meta name="description" content="Run a local approval-first GTM workbench in one command. No API keys. Real audit trail and PDF output.">
+<link rel="canonical" href="https://boss477.github.io/AI-GTM/">
+<link rel="stylesheet" href="styles.css"></head><body>
+<header><a class="brand" href="./">AI ↗ GTM</a><a href="https://github.com/boss477/AI-GTM">View on GitHub ↗</a></header>
+<main><p class="eyebrow">RESEARCH → PLAN → APPROVE → EXECUTE</p>
+<h1>Good strategy needs<br>a human green light.</h1>
+<p class="intro">Turn seeded market signals into human-approved GTM work in one local command.<br>Three fixture agents. One approval queue. Every decision leaves a trace.</p>
+<div class="labels">NO API KEYS · NO OUTBOUND CALLS · SYNTHETIC DATA · MIT LICENSE</div>
+<section><h2>The actual workbench</h2><img src="images/approval-gate.png" alt="Real dashboard with hunter, strategist and invoice plans, approval buttons, local outputs and audit trail" width="1440" loading="eager"></section>
+<section><h2>See the gate in 30 seconds</h2><p>Inspect the saved input, approve it, execute locally, then download the real synthetic invoice PDF.</p><img src="images/approval-flow.gif" alt="30-second walkthrough of the working approval gate" width="960" loading="lazy"><p>The GIF is a recording of actual local browser states. This static page does not run a backend.</p></section>
+<section><h2>Run the same demo</h2><p>Prerequisites: Git and Docker with Compose v2, running Linux containers. The first build needs internet; the app itself runs offline.</p>
+<pre><code>git clone https://github.com/boss477/AI-GTM.git
 cd AI-GTM
-python -m venv .venv
-source .venv/bin/activate
-pip install -r hunter_agent/requirements.txt
-cp .env.example .env
-python dashboard/app.py</code></pre>
-      <figcaption>Python 3.10 or newer. The dashboard opens on 127.0.0.1:5000.</figcaption>
-    </figure>
-  </div>
-</section>
-</main>
-
-<footer class="foot">
-  <div class="container cols">
-    <a class="wordmark" href="#main">AI-GTM</a>
-    <ul>
-      <li><a href="https://github.com/boss477/AI-GTM">Repository</a></li>
-      <li><a href="https://github.com/boss477/AI-GTM/blob/main/DESIGN.md">Product design</a></li>
-      <li><a href="https://github.com/boss477/AI-GTM/blob/main/SECURITY.md">Security</a></li>
-    </ul>
-    <small>MIT licence.</small>
-  </div>
-</footer>
-</body>
-</html>
+docker compose up --build</code></pre><p>Or run <code>make demo</code> after cloning. Open <a href="http://localhost:5000">localhost:5000</a> once healthy.</p>
+<p>1. Inspect a seeded plan. 2. Approve it. 3. Execute locally. The output and ordered audit events appear in the dashboard. No email or payment is sent.</p></section>
+<section><h2>One queue is the spine</h2><div class="architecture">Seeded inputs → Proposed plan → Human approval → Execute once → Local output<br>Every step → SQLite audit log · Invalid transitions → blocked and logged</div>
+<p>Hunter ranks three fixture leads. Strategist drafts an evidence-based plan. Invoice generates a readable USD 250 PDF. All use the same transactional gate.</p></section>
+<section><h2>Deliberate limits</h2><p>Deterministic fixture adapters stand in for live Agno / LangGraph integrations, retained under examples/. No live research, LLM inference, outreach, payments or authenticated multi-user review. Keep the demo on localhost.</p><p>The audit log is not cryptographically tamper-evident. Previously exposed credentials still require issuer-side rotation and coordinated history cleanup; a clean working tree does not prove old credentials were revoked.</p></section>
+<footer><a href="https://github.com/boss477/AI-GTM#readme">README and architecture</a> · <a href="https://github.com/boss477/AI-GTM/actions/workflows/ci.yml">CI and coverage</a> · <a href="https://github.com/boss477/AI-GTM/blob/main/SECURITY.md">Security policy</a> · <a href="https://github.com/boss477/AI-GTM/blob/main/LICENSE">MIT</a></footer>
+</main></body></html>

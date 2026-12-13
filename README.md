@@ -1,106 +1,122 @@
-<p align="center"><img src="docs/images/logo.svg" alt="AI-GTM logo" width="112" /></p>
+# AI-GTM
 
-<h1 align="center">AI-GTM</h1>
+**Turn seeded market signals into human-approved GTM work in one local command.**
 
-<p align="center"><strong>Turn market signals into approved GTM work your team can execute.</strong></p>
+![The real approval workbench: three fixture agents, explicit approval, local output and audit trail](docs/images/approval-gate.png)
 
-<p align="center">
-A strategy workbench for research, planning, approval and execution. It combines agent workflows with
-operational tools instead of an ungrounded chatbot, and nothing external happens without an explicit
-approval.
-</p>
+[![CI](https://github.com/boss477/AI-GTM/actions/workflows/ci.yml/badge.svg)](https://github.com/boss477/AI-GTM/actions/workflows/ci.yml)
+[![Coverage](docs/images/coverage.svg)](https://github.com/boss477/AI-GTM/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/github/license/boss477/AI-GTM)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![Docker](https://img.shields.io/badge/Docker-demo-2496ED?logo=docker&logoColor=white)](Dockerfile)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
+[![Last commit](https://img.shields.io/github/last-commit/boss477/AI-GTM)](https://github.com/boss477/AI-GTM/commits/main)
+[![Ruff](https://img.shields.io/badge/lint-ruff-D7FF64)](https://docs.astral.sh/ruff/)
 
-<p align="center">
-  <a href="https://github.com/boss477/AI-GTM/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/boss477/AI-GTM/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="LICENSE"><img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-2b3ea8"></a>
-  <img alt="python: 3.10+" src="https://img.shields.io/badge/python-3.10%2B-2b3ea8?logo=python&logoColor=white">
-  <a href="https://boss477.github.io/AI-GTM/"><img alt="website: boss477.github.io" src="https://img.shields.io/badge/website-boss477.github.io-2b3ea8"></a>
-</p>
+## See the gate in 30 seconds
 
-<p align="center"><a href="https://boss477.github.io/AI-GTM/"><img src="docs/images/landing-page.webp" alt="The AI-GTM project page" width="100%"></a></p>
+![30-second recording of actual browser states: inspect input, approve, execute, download the invoice and inspect the audit log](docs/images/approval-flow.gif)
 
-<sub>The project page, with the strategy workflow and its approval gate.</sub>
+[Project page with the same demo and screenshots](https://boss477.github.io/AI-GTM/).
+The demo uses deterministic fixture adapters for the hunter and strategist, plus a real PDF generator.
+The original Agno / LangGraph integrations are retained under [examples/](examples/README.md).
+No API keys, model download, Supabase account, or `.env` setup is needed.
 
-## Contents
+## Run it
 
-1. [Strategy workflow](#strategy-workflow)
-2. [Components](#components)
-3. [Setup](#setup)
-4. [Run](#run)
-5. [Design principles](#design-principles)
-6. [Security](#security)
-7. [Contributing](#contributing)
-8. [License](#license)
+Prerequisites: **Git and Docker with Compose v2**, running Linux containers. Internet is needed for
+the initial image/dependency build; the running demo makes no external calls. Allow port 5000.
 
-## Strategy workflow
+```sh
+git clone https://github.com/boss477/AI-GTM.git
+cd AI-GTM
+docker compose up --build
+```
+
+Once cloned, **`make demo`** runs the same command (Make is optional). Open
+**[http://localhost:5000](http://localhost:5000)** when the container is healthy.
+The dashboard, hunter, invoice system and strategist run together in one process, sharing one queue.
+
+1. Inspect any seeded plan's input. There are three synthetic leads with intent scores 9, 7 and 4.
+2. Click **Approve plan**. Execution is still a separate action.
+3. Click **Execute locally**. See ranked leads, an evidence-based strategy draft, or a downloadable
+   synthetic USD 250 invoice PDF. Every transition appears in the decision trail.
+4. Propose another fixture plan to repeat. No email, outreach, payment or database API call is sent.
+
+State survives restarts in a Docker volume. Stop with `Ctrl+C`; restart with the same command.
+For a **fresh synthetic demo only**, run `docker compose down -v`, then start again. This removes
+that Compose project's demo volume. If port 5000 is busy, stop the other local service first.
+First build time depends on network speed; after the image is cached, startup is a few seconds.
+
+Without Docker (Python **3.10+**):
+
+```sh
+python -m venv .venv
+# Activate: source .venv/bin/activate (POSIX), .venv\Scripts\Activate.ps1 (PowerShell)
+python -m pip install -e .
+python -m gtm
+```
+
+This binds to 127.0.0.1:5000 and persists state in `.demo/queue.sqlite3`.
+`GTM_DATA_DIR` and `GTM_HOST` are optional process-environment overrides. No `.env` is loaded.
+Keep the demo on localhost: it has no authentication or verified reviewer identities.
+
+## How approval is enforced
 
 ```mermaid
 flowchart LR
-  A[Market signal] --> B[Research brief] --> C[Strategist agent]
-  C --> D[Approved campaign plan] --> E[Tool execution] --> F[Outcome feedback]
-  F --> B
+    F[Seeded fixture inputs] --> H[Hunter / Strategist / Invoice adapters]
+    H --> P[Proposed plan + immutable input snapshot]
+    P --> A[Explicit human approval]
+    A --> E[Execute once in SQLite transaction]
+    E --> O[Local lead ranking / strategy / PDF bytes]
+    P -.-> L[Ordered append-only audit table]
+    A -.-> L
+    E -.-> L
+    B[Premature or repeated execution] --> X[409 blocked + audit event]
+    X -.-> L
 ```
 
-## Components
+Every agent uses the same `Queue.transition` boundary. Execution before approval returns 409 and
+writes a blocked event. Concurrent requests cannot execute twice. Approval cannot replace the saved
+input. A failed plan is recorded as failed and needs a new proposal and approval to retry.
+PDF bytes and results commit with the execution audit event; no external effect needs rolling back.
 
-| Path                | What it is                                                                 |
-| ------------------- | -------------------------------------------------------------------------- |
-| `strategist_agent/` | Strategy workflows and tools                                               |
-| `hunter_agent/`     | Lead-hunting Flask app (Exa search, Supabase storage)                      |
-| `furniture-agent/`  | Furniture lead agent: Streamlit UI, Telegram bot, lead scoring             |
-| `invoice_system/`   | Invoice and proforma automation (Flask, PDF generation, scheduled e-mail)  |
-| `dashboard/`        | Combined dashboard over the hunter and invoice agents                      |
-| `unified_agent.py`  | One agent (ARIA) that combines the strategist, hunter and invoice skills   |
-| `telegram_app.py`   | Telegram front end for the unified agent                                   |
-| `plans/`, `docs/`   | Design plans and specs                                                     |
+API: `GET /health`, `GET /api/state`, `POST /api/plans` with `{"kind":"hunter"}` (also `strategist`
+or `invoice`), `POST /api/plans/<id>/approve`, `POST /api/plans/<id>/execute`, and
+`GET /api/plans/<id>/invoice.pdf`. POSTs require the dashboard session cookie and the
+`X-CSRF-Token` from its `csrf-token` meta element. Transition POSTs take no body.
+There is no arbitrary tool, shell command or payload execution endpoint.
 
-## Setup
+## Checks you can reproduce
 
-Requires Python 3.10 or newer.
-
-```bash
-git clone https://github.com/boss477/AI-GTM.git
-cd AI-GTM
-python -m venv .venv
-.venv/Scripts/activate        # Windows; on macOS/Linux: source .venv/bin/activate
-pip install -r hunter_agent/requirements.txt -r invoice_system/requirements.txt -r furniture-agent/requirements.txt
-cp .env.example .env          # then fill in your own keys
+```sh
+python -m pip install -e '.[dev]'
+python -m ruff check .
+python -m mypy
+python -m pytest
 ```
 
-All credentials come from the environment. `.env.example` lists every variable; `.env` is
-git-ignored.
+The suite covers approval bypass, replay, concurrency, failure, immutable input/audit rows,
+case-insensitive lead scoring, readable PDF contents/totals and API routes. All tests run offline
+with socket connections blocked. Coverage must stay at least **90%**; the badge is generated from
+`coverage.xml` and CI rejects a stale number. The single [CI workflow](.github/workflows/ci.yml)
+runs Ruff, strict mypy over all supported agent/app code in `gtm/`, pytest on Python 3.10 and 3.12,
+a tracked-tree credential scan, Docker build and an HTTP smoke test against the running container.
+Coverage XML is uploaded with each run. Pages deploys after those checks pass.
 
-## Run
+[Contributing and media regeneration](CONTRIBUTING.md) · [Security policy](SECURITY.md)
 
-```bash
-python dashboard/app.py          # dashboard on http://127.0.0.1:5000
-python hunter_agent/app.py       # lead hunter (Flask)
-python invoice_system/app.py     # invoice system (Flask)
-streamlit run furniture-agent/app.py
-python telegram_app.py           # Telegram bot for the unified agent
-```
+## What this deliberately does not do
 
-The Flask debugger is off by default. Set `FLASK_DEBUG=1` locally if you need it, and never on a
-reachable host.
+- No live web research, LLM inference, email delivery, Telegram messaging, CRM writes or payments.
+- No autonomous approval, authenticated multi-user review, hosted backend or production deployment.
+- No cryptographic audit integrity: SQLite triggers prevent application updates/deletes, but a
+  machine owner can replace the database. This is a local demonstration, not a compliance system.
+- No claim that archived live integrations are guarded or tested by the demo suite. Their former
+  import-time scratch scripts are now opt-in `manual_*.py` probes under `examples/`.
 
-## Design principles
-
-- Agent reasoning is visible and reviewable.
-- Approval gates are explicit before external actions.
-- Tool boundaries and credentials are documented.
-- Research stays connected to an executable next step.
-
-See [DESIGN.md](DESIGN.md) for the product design.
-
-## Security
-
-Never commit credentials. See [SECURITY.md](SECURITY.md) for how secrets are handled and how to
-report a vulnerability.
-
-## Contributing
-
-Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) first.
-
-## License
-
-[MIT](LICENSE) © boss477. Agno and LangGraph are installed from PyPI under their own licenses; this repository no longer bundles them.
+**Security work still required:** nine historical blobs were flagged by the credential heuristic
+scan during this change. No credential revocation could be verified. Issuer-side rotation and
+coordinated history/customer-data cleanup remain open; see [SECURITY.md](SECURITY.md).
+The current tracked tree passes the scan. A clean working tree does not make old credentials safe.
