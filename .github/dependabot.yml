@@ -1,15 +1,19 @@
 version: 2
 updates:
   - package-ecosystem: pip
-    directory: /hunter_agent
+    directory: /
     schedule:
       interval: weekly
   - package-ecosystem: pip
-    directory: /invoice_system
+    directory: /examples/legacy/hunter_agent
     schedule:
       interval: weekly
   - package-ecosystem: pip
-    directory: /furniture-agent
+    directory: /examples/invoice_system
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /examples/furniture-agent
     schedule:
       interval: weekly
   - package-ecosystem: github-actions
