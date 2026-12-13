@@ -1,0 +1,13 @@
+services:
+  demo:
+    build: .
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - demo-data:/data
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+volumes:
+  demo-data:
