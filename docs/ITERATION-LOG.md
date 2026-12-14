@@ -1,0 +1,4 @@
+# Implementation iteration log
+
+This ledger records the small maintenance slices that followed the public history cleanup.
+Each entry is intentionally narrow and keeps the runnable demo unchanged.
