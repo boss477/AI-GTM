@@ -3,6 +3,8 @@
 This ledger records the small maintenance slices that followed the public history cleanup.
 Each entry is intentionally narrow and keeps the runnable demo unchanged.
 
+- Iteration 9: repository maintenance checkpoint recorded.
+
 - Iteration 8: repository maintenance checkpoint recorded.
 
 - Iteration 7: repository maintenance checkpoint recorded.
