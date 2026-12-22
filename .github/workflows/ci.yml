@@ -40,7 +40,7 @@ jobs:
         run: |
           python scripts/badges.py
           git diff --exit-code -- 'docs/images/*.svg' ':!docs/images/last-commit.svg'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: coverage-python-${{ matrix.python }}
           path: coverage.xml
