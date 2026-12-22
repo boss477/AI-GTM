@@ -10,6 +10,7 @@ python -m ruff check .
 python -m ruff format --check gtm tests scripts
 python -m mypy
 python -m pytest
+python -m gtm eval --write
 python scripts/coverage_badge.py
 python scripts/badges.py
 python scripts/scan_secrets.py

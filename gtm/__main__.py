@@ -1,4 +1,4 @@
-"""Run the workbench, verify its audit chain, or bring in a finished Clay table."""
+"""Run the workbench, verify its audit chain, import a Clay table, or run the evals."""
 
 import argparse
 import os
@@ -6,6 +6,7 @@ from pathlib import Path
 
 from waitress import serve
 
+from gtm import evals
 from gtm.app import create_app
 from gtm.config import Settings
 from gtm.gate import Queue
@@ -38,7 +39,12 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("--head", help="a head hash you saved earlier, outside this machine")
     clay = commands.add_parser("import-clay", help="propose a CSV or JSON Clay export")
     clay.add_argument("file", type=Path)
+    score = commands.add_parser("eval", help="run the offline evals")
+    score.add_argument("--write", action="store_true", help="update docs/EVALS.md")
+    score.add_argument("--check", action="store_true", help="fail if docs/EVALS.md is stale")
     args = parser.parse_args(argv)
+    if args.command == "eval":
+        return evals.main(args.write, args.check)
     if args.command == "import-clay":
         plan_id = Queue(database(), Settings.from_env()).propose_clay_import(args.file)
         print(f"Plan #{plan_id} saved. Review and approve it in the dashboard")

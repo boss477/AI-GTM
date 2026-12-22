@@ -1,0 +1,21 @@
+{
+  "product": "Example GTM Studio",
+  "criteria": ["Approval before sending", "Evidence for each claim", "Runs offline", "CRM sync"],
+  "ours": {"Approval before sending": "yes", "Evidence for each claim": "yes", "Runs offline": "yes", "CRM sync": "partial"},
+  "competitors": [
+    {
+      "name": "Rocket Outreach (fictional)",
+      "positioning": "Send more, faster",
+      "pricing": "USD 99 per seat each month",
+      "support": {"Approval before sending": "no", "Evidence for each claim": "no", "Runs offline": "no", "CRM sync": "yes"},
+      "sources": [{"claim": "Campaigns start automatically once a list is uploaded", "source": "rocket.example/docs", "observed_at": "2026-11-30"}]
+    },
+    {
+      "name": "Signal Desk (fictional)",
+      "positioning": "Research for enterprise sales teams",
+      "pricing": "Not published",
+      "support": {"Approval before sending": "partial", "Evidence for each claim": "yes", "Runs offline": "no"},
+      "sources": [{"claim": "Managers can review a sample of messages", "source": "signaldesk.example/product", "observed_at": "2026-12-03"}]
+    }
+  ]
+}

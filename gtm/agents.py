@@ -34,6 +34,10 @@ def score_intent(text: str) -> int:
     return 4
 
 
+def signal_type(text: str) -> str:
+    return {9: "expansion", 7: "renovation"}.get(score_intent(text), "other")
+
+
 def hunt(leads: list[Lead]) -> list[dict[str, str | int]]:
     return sorted(
         [

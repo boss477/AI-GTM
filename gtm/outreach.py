@@ -1,0 +1,170 @@
+"""Three-step outreach drafts in which every factual sentence quotes saved evidence.
+
+A sentence is either copy you approved in the offer file, or it quotes a lead field word for
+word. Numbers and names outside the quote must also come from the lead. This does not prove
+that the source is right, and it cannot judge a model's other words around a quote, so
+messages from model drafts carry a flag for the reviewer.
+"""
+
+import re
+from typing import Any
+
+from gtm.icp import ranked
+from gtm.model import ModelClient
+from gtm.schemas import (
+    DraftReply,
+    DraftStep,
+    EnrichedLead,
+    Evidence,
+    IcpConfig,
+    Offer,
+    Sentence,
+)
+
+DAYS = (0, 4, 9)
+INSTRUCTIONS = (
+    "Write three short outreach emails to the lead in the data: a first note, a follow-up and a "
+    "final note. Build each from sentences. A sentence is either one line of `approved_copy`, "
+    "unchanged, with evidence and quote set to null; or a sentence that contains an exact quote "
+    "from one lead field, naming that field in `evidence`. Use at least one quote in the first "
+    "email. Add no other facts, names, numbers or links."
+)
+
+
+class UnsupportedClaim(ValueError):
+    """A draft says something that its evidence does not."""
+
+
+def evidence_for(lead: EnrichedLead, field: str, quote: str) -> Evidence:
+    if field == "signal":
+        value, source, observed, confidence = lead.signal, "lead record", "", 1.0
+    elif found := {str(name): value for name, value in lead.fields.items()}.get(field):
+        value, source = found.value, found.source
+        observed, confidence = found.observed_at, found.confidence
+    else:
+        raise UnsupportedClaim(f"no evidence field {field}")
+    if len(quote) < 3 or quote not in value:
+        raise UnsupportedClaim(f"quote is not in {field}")
+    return Evidence(
+        field=field, quote=quote, source=source, observed_at=observed, confidence=confidence
+    )
+
+
+def approved_copy(lead: EnrichedLead, offer: Offer) -> dict[str, str]:
+    contact = lead.fields.get("contact_name")
+    first_name = contact.value.split()[0] if contact else "there"
+    copy: dict[str, str] = offer.model_dump()
+    copy["greeting"] = copy["greeting"].replace("{first_name}", first_name)
+    return copy
+
+
+def check_wording(text: str, allowed: str) -> None:
+    """Numbers, links and capitalized words must appear in the allowed text."""
+    if re.search(r"https?:|www\.|[\w.]+@[\w.]+", text, re.I):
+        raise UnsupportedClaim("links and addresses are not allowed")
+    known = set(re.findall(r"\w+", allowed))
+    words = re.findall(r"\w+", text)
+    for position, word in enumerate(words):
+        named = word[0].isupper() and position > 0 and word != "I"
+        if (named or any(c.isdigit() for c in word)) and word not in known:
+            raise UnsupportedClaim(f"unsupported detail: {word[:40]}")
+
+
+def check_step(step: DraftStep, lead: EnrichedLead, offer: Offer) -> list[Evidence]:
+    contact = lead.fields.get("contact_name")
+    names = f"{lead.company} {contact.value if contact else ''}"
+    copy = set(approved_copy(lead, offer).values())
+    evidence = []
+    for sentence in step.sentences:
+        if sentence.evidence is None or sentence.quote is None:
+            if sentence.text not in copy:
+                raise UnsupportedClaim("a sentence has no evidence and is not approved copy")
+            continue
+        if sentence.quote not in sentence.text:
+            raise UnsupportedClaim("a sentence does not contain its quote")
+        evidence.append(evidence_for(lead, sentence.evidence, sentence.quote))
+        check_wording(sentence.text, f"{names} {sentence.quote}")
+    quotes = " ".join(item.quote for item in evidence)
+    check_wording(step.subject, f"{names} {quotes}")
+    return evidence
+
+
+def template_steps(lead: EnrichedLead, offer: Offer) -> list[DraftStep]:
+    copy = approved_copy(lead, offer)
+
+    def plain(*names: str) -> list[Sentence]:
+        return [Sentence(text=copy[name], evidence=None, quote=None) for name in names]
+
+    def quoting(field: str, value: str, lead_in: str) -> Sentence:
+        return Sentence(text=f'{lead_in} "{value}".', evidence=field, quote=value)
+
+    first = []
+    if len(lead.signal) >= 3:
+        first.append(quoting("signal", lead.signal, f"I saw this about {lead.company}:"))
+    if (news := lead.fields.get("news")) and len(news.value) >= 3:
+        first.append(quoting("news", news.value, "I also read this:"))
+    second = plain("greeting", "follow_up")
+    if (description := lead.fields.get("description")) and len(description.value) >= 3:
+        second.append(quoting("description", description.value, "Your work caught my attention:"))
+    return [
+        DraftStep(
+            subject=f"Workspace planning for {lead.company}",
+            sentences=[*plain("greeting"), *first, *plain("value", "ask", "signature")],
+        ),
+        DraftStep(
+            subject=f"Following up with {lead.company}",
+            sentences=[*second, *plain("ask", "signature")],
+        ),
+        DraftStep(
+            subject=f"Last note for {lead.company}",
+            sentences=plain("greeting", "close", "signature"),
+        ),
+    ]
+
+
+def draft(lead: EnrichedLead, offer: Offer, model: ModelClient | None) -> dict[str, Any]:
+    author, rejected = "template", None
+    steps = template_steps(lead, offer)
+    checked = [check_step(step, lead, offer) for step in steps]
+    if model:
+        data = {
+            "lead": lead.model_dump(exclude={"email"}),
+            "approved_copy": list(approved_copy(lead, offer).values()),
+        }
+        candidate = model.ask(INSTRUCTIONS, data, DraftReply).steps
+        try:
+            checked = [check_step(step, lead, offer) for step in candidate]
+            steps, author = candidate, "model"
+        except UnsupportedClaim as exc:
+            rejected = str(exc)  # fall back to the template, and say why
+    return {
+        "company": lead.company,
+        "recipient": lead.email,
+        "signal": lead.signal,
+        "author": author,
+        "model_draft_rejected": rejected,
+        "steps": [
+            {
+                "day": day,
+                "subject": step.subject,
+                "body": "\n\n".join(sentence.text for sentence in step.sentences),
+                "evidence": [item.model_dump() for item in evidence],
+            }
+            for day, step, evidence in zip(DAYS, steps, checked, strict=True)
+        ],
+    }
+
+
+def draft_all(
+    leads: list[EnrichedLead], icp: IcpConfig, offer: Offer, model: ModelClient | None
+) -> dict[str, Any]:
+    drafts, skipped = [], []
+    for entry, lead in ranked(leads, icp):
+        reason = "; ".join(entry["disqualified"])
+        if not reason and entry["score"] < icp.minimum_score:
+            reason = f"Score {entry['score']} is below {icp.minimum_score}"
+        if reason:
+            skipped.append({"company": entry["company"], "reason": reason})
+        else:
+            drafts.append(draft(lead, offer, model))
+    return {"drafts": drafts, "skipped": skipped}

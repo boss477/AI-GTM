@@ -10,7 +10,16 @@ from pydantic import BaseModel, ValidationError
 from gtm.config import Settings
 from gtm.dispatch import Dispatcher
 from gtm.gate import PROPOSABLE, GateError, NotFound, Queue
-from gtm.schemas import Controls, Rejection, Settlement, Suppression, Unsuppression
+from gtm.schemas import (
+    Controls,
+    DraftChoice,
+    Outcome,
+    Rejection,
+    Revision,
+    Settlement,
+    Suppression,
+    Unsuppression,
+)
 
 Body = TypeVar("Body", bound=BaseModel)
 
@@ -26,7 +35,7 @@ def create_app(
         SECRET_KEY=secrets.token_hex(32),
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Strict",
-        MAX_CONTENT_LENGTH=4096,
+        MAX_CONTENT_LENGTH=32768,
         TRUSTED_HOSTS=["localhost", "127.0.0.1", "[::1]"],
     )
     queue = Queue(
@@ -108,6 +117,26 @@ def create_app(
             return jsonify(error="This action takes no body"), 400
         queue.transition(plan_id, action)
         return jsonify(status="ok"), 200
+
+    @app.post("/api/plans/<int:plan_id>/messages")
+    def message(plan_id: int) -> tuple[Response, int]:
+        choice = parse(DraftChoice)
+        return jsonify(id=queue.propose_message(plan_id, choice.lead, choice.step)), 201
+
+    @app.post("/api/plans/<int:plan_id>/revise")
+    def revise(plan_id: int) -> tuple[Response, int]:
+        edit = parse(Revision)
+        return jsonify(id=queue.revise(plan_id, edit.subject, edit.body)), 201
+
+    @app.post("/api/plans/<int:plan_id>/outcome")
+    def outcome(plan_id: int) -> Response:
+        queue.record_outcome(plan_id, parse(Outcome).outcome)
+        return jsonify(status="ok")
+
+    @app.get("/api/plans/<int:plan_id>/report.md")
+    def report(plan_id: int) -> Response:
+        headers = {"Content-Disposition": f'attachment; filename="teardown-{plan_id:04d}.md"'}
+        return Response(queue.report(plan_id), mimetype="text/markdown", headers=headers)
 
     @app.post("/api/plans/<int:plan_id>/reject")
     def reject(plan_id: int) -> Response:

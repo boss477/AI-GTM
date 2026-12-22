@@ -17,18 +17,35 @@ import sqlite3
 import time
 from collections.abc import Callable
 from contextlib import closing
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
-from gtm.agents import Lead, fixture_leads, hunt, poisoned_lead, strategize
+from gtm.agents import (
+    Lead,
+    fixture_leads,
+    hunt,
+    poisoned_lead,
+    signal_type,
+    strategize,
+)
 from gtm.config import Settings
 from gtm.dispatch import Dispatcher, NoLiveConnector, Rejected
-from gtm.enrichment import build_providers, read_clay_export, read_leads, waterfall
+from gtm.enrichment import (
+    GOOD_ENOUGH,
+    build_providers,
+    read_clay_export,
+    read_leads,
+    waterfall,
+)
 from gtm.guard import screen
 from gtm.http import Transport, request
+from gtm.icp import rank
 from gtm.invoices import generate_invoice
 from gtm.model import ModelClient
-from gtm.schemas import Message
+from gtm.outreach import draft_all
+from gtm.schemas import EnrichedLead, Evidence, IcpConfig, Market, Message, Offer
+from gtm.teardown import teardown
 
 KINDS = {
     "hunter": "Score three seeded market signals",
@@ -38,22 +55,39 @@ KINDS = {
     "enrich": "Enrich leads with company and contact data",
     "clay_import": "Import a finished Clay table",
     "attack": "Try to hack it: a poisoned lead",
+    "icp": "Rank leads against the ideal customer profile",
+    "outreach": "Draft a three-step sequence for each good fit",
+    "teardown": "Compare competitors from sourced notes",
 }
 # Kinds the dashboard can propose, with their button labels.
 PROPOSABLE = {
     "hunter": "Hunter",
     "strategist": "Strategist",
     "invoice": "Invoice",
-    "message": "Message",
     "enrich": "Enrich",
+    "icp": "Rank leads",
+    "outreach": "Draft outreach",
+    "teardown": "Teardown",
+    "message": "Message",
     "attack": "Try to hack it",
 }
 SEED_KINDS = ("hunter", "strategist", "invoice")
 # These run outside the database transaction, through the outbox.
-OUTBOX_KINDS = frozenset({"message", "enrich"})
+OUTBOX_KINDS = frozenset({"message", "enrich", "outreach"})
 REVIEWER_EVENTS = frozenset(
-    {"approved", "rejected", "resolved", "paused", "resumed", "suppressed", "unsuppressed"}
+    {
+        "approved",
+        "rejected",
+        "resolved",
+        "revised",
+        "outcome",
+        "paused",
+        "resumed",
+        "suppressed",
+        "unsuppressed",
+    }
 )
+SHARED_MAILBOXES = frozenset({"hello", "info", "team", "sales", "contact", "support", "admin"})
 STALE_DISPATCH_SECONDS = 300
 GENESIS = "0" * 64
 
@@ -73,6 +107,14 @@ def digest(kind: str, title: str, payload: str) -> str:
 def chain_hash(previous: str, row: sqlite3.Row) -> str:
     columns = ("id", "plan_id", "event", "actor", "detail", "created_at")
     return hashlib.sha256(json.dumps([previous, *(row[c] for c in columns)]).encode()).hexdigest()
+
+
+def effect_key(kind: str, payload: Any) -> str:
+    """Identify an effect. Two messages are the same if the recipient would see the same thing."""
+    if kind == "message":
+        names = ("connector", "tool", "account", "mode", "recipient", "subject", "body")
+        payload = [payload[name] for name in names]
+    return hashlib.sha256(json.dumps([kind, payload]).encode()).hexdigest()
 
 
 def matches(address: str, patterns: set[str]) -> bool:
@@ -132,6 +174,10 @@ class Queue:
                 );
                 CREATE TABLE IF NOT EXISTS suppressions (
                     address TEXT PRIMARY KEY, reason TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS outcomes (
+                    plan_id INTEGER NOT NULL REFERENCES plans(id), outcome TEXT NOT NULL,
+                    PRIMARY KEY (plan_id, outcome)
                 );
                 CREATE TABLE IF NOT EXISTS controls (name TEXT PRIMARY KEY, value TEXT NOT NULL);
                 CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit
@@ -218,6 +264,12 @@ class Queue:
         """Build a plan's input from screened data. An empty payload blocks the plan."""
         if kind == "invoice":
             return fixture_leads(), []
+        if kind == "teardown":
+            markets, blocked = screen([self._config("market", self.settings.market_file)])
+            payload = Market.model_validate(markets[0]).model_dump() if markets else None
+            return payload, blocked
+        if kind in ("icp", "outreach"):
+            return self._ranking_payload(db, kind)
         leads, blocked = screen([poisoned_lead()] if kind == "attack" else self._leads())
         if kind == "enrich":
             stop = self._suppressed(db)  # do not share people who opted out with a provider
@@ -241,7 +293,47 @@ class Queue:
             ).model_dump(), blocked
         return leads, blocked
 
-    def _message(self, recipient: str, subject: str, body: str) -> Message:
+    @staticmethod
+    def _config(name: str, override: str) -> Any:
+        source = Path(override) if override else files("gtm").joinpath(f"fixtures/{name}.json")
+        return json.loads(source.read_text(encoding="utf-8"))
+
+    def _records(self, db: sqlite3.Connection) -> list[Any]:
+        """The newest approved enrichment, or what is known without one."""
+        row = db.execute(
+            "SELECT result FROM plans WHERE kind IN ('enrich','clay_import') "
+            "AND status='executed' ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        if row:
+            return list(json.loads(row["result"])["records"])
+        offline = not (self.settings.leads_file or self.settings.enrichment_providers)
+        return list(waterfall(self._leads(), self.providers if offline else [], 0)["records"])
+
+    def _ranking_payload(
+        self, db: sqlite3.Connection, kind: str
+    ) -> tuple[Any, list[dict[str, str]]]:
+        records, blocked = screen(self._records(db))
+        icp = IcpConfig.model_validate(self._config("icp", self.settings.icp_file)).model_dump()
+        if kind == "outreach":
+            stop = self._suppressed(db)
+            records = [record for record in records if not matches(record["email"], stop)]
+        if not records:
+            return None, blocked
+        if kind == "icp":
+            return {"icp": icp, "records": records}, blocked
+        offer = Offer.model_validate(self._config("offer", self.settings.offer_file))
+        return {
+            "mode": "live" if self.model else "offline",
+            "drafter": self._drafter(),
+            "icp": icp,
+            "offer": offer.model_dump(),
+            "records": records,
+        }, blocked
+
+    def _drafter(self) -> str:
+        return f"model:{self.settings.model_id}" if self.model else "template"
+
+    def _message(self, recipient: str, subject: str, body: str, **context: Any) -> Message:
         return Message(
             connector="gmail",
             tool="GMAIL_SEND_EMAIL",
@@ -250,6 +342,7 @@ class Queue:
             recipient=recipient,
             subject=subject,
             body=body,
+            **context,
         )
 
     def _insert(
@@ -290,6 +383,105 @@ class Queue:
         source = "lead file" if self.settings.leads_file and kind != "invoice" else "fixture"
         return self._insert(db, kind, payload, f"Immutable {source} input snapshot", blocked)
 
+    def propose_message(self, plan_id: int, lead: int, step: int) -> int:
+        """Turn one draft from an executed outreach plan into a message to approve."""
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = self._plan(db, plan_id)
+            if row["kind"] != "outreach" or row["status"] != "executed":
+                raise GateError("Messages come from an executed outreach plan")
+            drafts = json.loads(row["result"])["drafts"]
+            if lead >= len(drafts):
+                raise NotFound("Draft not found")
+            chosen, text = drafts[lead], drafts[lead]["steps"][step]
+            flags = self._flags(db, chosen["recipient"], text["evidence"])
+            if chosen["author"] == "model":
+                flags.append("Written by a model; check the wording around each quote")
+            message = self._message(
+                recipient=chosen["recipient"],
+                subject=text["subject"],
+                body=text["body"],
+                company=chosen["company"],
+                signal=chosen["signal"],
+                evidence=[Evidence.model_validate(item) for item in text["evidence"]],
+                flags=flags,
+            )
+            detail = f"Step {step + 1} of outreach plan #{plan_id}"
+            return self._insert(db, "message", message.model_dump(), detail)
+
+    def _flags(self, db: sqlite3.Connection, recipient: str, evidence: list[Any]) -> list[str]:
+        flags = [
+            f"Low confidence: {item['field']} from {item['source']}"
+            for item in evidence
+            if item["confidence"] < GOOD_ENOUGH
+        ]
+        if recipient.partition("@")[0].lower() in SHARED_MAILBOXES:
+            flags.append("Shared mailbox, not a named person")
+        if matches(recipient, self._suppressed(db)):
+            flags.append("Recipient is suppressed; this cannot be sent")
+        return flags
+
+    def revise(self, plan_id: int, subject: str, body: str) -> int:
+        """Save an edited message as a new plan. The edit always needs its own approval."""
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = self._plan(db, plan_id)
+            if row["kind"] != "message" or row["status"] not in ("proposed", "approved"):
+                raise GateError("Only a message that has not been sent can be edited")
+            old = json.loads(row["payload"])
+            if (subject, body) == (old["subject"], old["body"]):
+                raise GateError("Nothing was changed")
+            kept = [item for item in old.get("evidence", []) if item["quote"] in body]
+            flags = self._flags(db, old["recipient"], kept)
+            message = Message.model_validate(
+                {
+                    **old,
+                    "subject": subject,
+                    "body": body,
+                    "evidence": kept,
+                    "flags": [*flags, "Edited by the reviewer; new wording was not checked"],
+                    "revises": plan_id,
+                }
+            )
+            number = self._insert(db, "message", message.model_dump(), f"Edits plan #{plan_id}")
+            db.execute("UPDATE plans SET status='superseded' WHERE id=?", (plan_id,))
+            self.log(db, plan_id, "revised", f"Replaced by plan #{number}")
+            return number
+
+    def record_outcome(self, plan_id: int, outcome: str) -> None:
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = self._plan(db, plan_id)
+            if row["kind"] != "message" or row["status"] != "executed":
+                raise GateError("Outcomes belong to an executed message")
+            if not db.execute(
+                "INSERT OR IGNORE INTO outcomes VALUES(?,?)", (plan_id, outcome)
+            ).rowcount:
+                raise GateError("That outcome is already recorded")
+            self.log(db, plan_id, "outcome", outcome)
+            if outcome in ("bounced", "unsubscribed"):
+                self._suppress(db, plan_id, json.loads(row["payload"])["recipient"], outcome)
+
+    @staticmethod
+    def _learning(db: sqlite3.Connection) -> list[dict[str, Any]]:
+        """Counts per signal type. Dry runs are kept apart because nobody received them."""
+        table: dict[tuple[str, str], dict[str, Any]] = {}
+        outcomes: dict[int, list[str]] = {}
+        for row in db.execute("SELECT * FROM outcomes"):
+            outcomes.setdefault(row["plan_id"], []).append(row["outcome"])
+        names = ("executed", "rejected", "replied", "meeting", "bounced", "unsubscribed")
+        for row in db.execute("SELECT id,status,payload FROM plans WHERE kind='message'"):
+            payload = json.loads(row["payload"])
+            if row["status"] not in ("executed", "rejected") or not payload.get("signal"):
+                continue
+            key = (payload["mode"], signal_type(payload["signal"]))
+            entry = table.setdefault(
+                key, {"mode": key[0], "signal": key[1], **dict.fromkeys(names, 0)}
+            )
+            for name in (row["status"], *outcomes.get(row["id"], [])):
+                entry[name] += 1
+        return [table[key] for key in sorted(table)]
+
     def propose_clay_import(self, path: Path) -> int:
         records, blocked = screen(read_clay_export(path))
         with closing(self.connect()) as db, db:
@@ -327,6 +519,8 @@ class Queue:
                 "suppressions": [
                     dict(row) for row in db.execute("SELECT * FROM suppressions ORDER BY address")
                 ],
+                "outcomes": [dict(row) for row in db.execute("SELECT * FROM outcomes")],
+                "learning": self._learning(db),
                 "controls": {
                     "paused": self._paused(db),
                     "paused_by_environment": self.settings.paused,
@@ -334,6 +528,16 @@ class Queue:
                     "daily_send_cap": self.settings.daily_send_cap,
                 },
             }
+
+    def report(self, plan_id: int) -> str:
+        with closing(self.connect()) as db:
+            row = db.execute(
+                "SELECT result FROM plans WHERE id=? AND status='executed' AND kind='teardown'",
+                (plan_id,),
+            ).fetchone()
+            if row is None:
+                raise NotFound("Executed teardown not found")
+            return str(json.loads(row["result"])["markdown"])
 
     def invoice(self, plan_id: int) -> bytes:
         with closing(self.connect()) as db:
@@ -404,7 +608,7 @@ class Queue:
                 self.log(db, plan_id, "expired", error)
             elif row["kind"] in OUTBOX_KINDS:
                 payload = json.loads(row["payload"])
-                key = hashlib.sha256(row["payload"].encode()).hexdigest()
+                key = effect_key(row["kind"], payload)
                 if error := self._safety_problem(db, row["kind"], payload, key):
                     # The approval stands: these conditions can clear before it expires.
                     self.log(db, plan_id, "blocked", error)
@@ -448,6 +652,11 @@ class Queue:
             elif row["kind"] == "invoice":
                 pdf = generate_invoice(payload[0]["company"], f"DEMO-{plan_id:04d}")
                 result = {"download": f"/api/plans/{plan_id}/invoice.pdf"}
+            elif row["kind"] == "icp":
+                leads = [EnrichedLead.model_validate(record) for record in payload["records"]]
+                result = {"ranking": rank(leads, IcpConfig.model_validate(payload["icp"]))}
+            elif row["kind"] == "teardown":
+                result = teardown(Market.model_validate(payload))
             elif row["kind"] == "clay_import":
                 result = payload
             else:
@@ -478,7 +687,11 @@ class Queue:
         if kind == "enrich":
             if payload["providers"] != [provider.name for provider in self.providers]:
                 return "Enrichment providers changed since approval; propose a new plan"
-            if any(matches(lead["email"], self._suppressed(db)) for lead in payload["leads"]):
+        if kind == "outreach" and payload["drafter"] != self._drafter():
+            return "The drafter changed since approval; propose a new plan"
+        if kind != "message":
+            people = payload["leads"] if kind == "enrich" else payload["records"]
+            if any(matches(person["email"], self._suppressed(db)) for person in people):
                 return "A lead was suppressed since approval; propose a new plan"
             return None
         message = Message.model_validate(payload)
@@ -518,6 +731,14 @@ class Queue:
     def _perform(self, kind: str, payload: Any, key: str) -> tuple[str, Any, str]:
         if kind == "enrich":
             return "done", self._enrich(payload), "Enrichment stored; blocked records removed"
+        if kind == "outreach":
+            drafts = draft_all(
+                [EnrichedLead.model_validate(record) for record in payload["records"]],
+                IcpConfig.model_validate(payload["icp"]),
+                Offer.model_validate(payload["offer"]),
+                self.model,
+            )
+            return "done", drafts, f"{len(drafts['drafts'])} sequences drafted; nothing sent"
         message = Message.model_validate(payload)
         if message.mode == "dry_run":
             # The dispatcher is never reached in dry-run mode.

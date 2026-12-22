@@ -8,3 +8,11 @@ label{color:var(--muted);font-size:12px;display:inline-block;margin:0 10px 8px 0
 @media(max-width:850px){.controls{grid-template-columns:1fr}}
 .status{display:inline-block}.blocked_injection{color:#ffad98;border-color:#a65f4c;white-space:normal}.alarm{border-left:3px solid #a65f4c;padding:4px 14px;margin:14px 0;font-size:13px}.alarm li{color:#ffcabb}
 dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:10px 0}dt{color:var(--muted)}dd{margin:0;color:#eff4eb;overflow-wrap:anywhere}dd small{display:block;color:var(--muted);font-size:10px}
+.superseded{color:var(--muted)}.flag{color:#f1cf7a;font-size:12px;margin:6px 0}.letter button{padding:6px 10px;margin-top:8px}
+.diff{font-size:12px;margin:12px 0;overflow-wrap:anywhere}.diff small{color:var(--muted);font-size:10px;letter-spacing:1px}.diff del,.diff ins{display:block;text-decoration:none;padding:2px 8px;margin:2px 0}.diff del{background:#3a211c;color:#ffcabb}.diff del::before{content:"− "}.diff ins{background:#20351c;color:#d6f5a8}.diff ins::before{content:"+ "}
+.edit{margin:14px 0}.edit label{display:block;margin-right:0}.edit input,.edit textarea{width:100%}.outcome{align-items:center;margin-top:14px}.outcome small{color:var(--muted);width:100%}.actions.outcome button:first-of-type{background:transparent;color:#e4ecd9;border:1px solid var(--line);font-weight:400}
+.scroll{overflow:auto;margin:14px 0}.scroll td,.scroll th{padding:8px}td.yes{color:var(--green)}td.no{color:#ffad98}td.partial{color:#f1cf7a}td.unknown{color:var(--muted)}
+#ranking{margin-bottom:40px}.rank{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin:0 0 8px;padding:14px 20px;font-size:14px}.rank summary{display:flex;align-items:center;gap:16px;color:#eff4eb;flex-wrap:wrap}.rank summary span{color:var(--muted);width:16px}.rank summary b{width:200px}.rank em{color:#ffad98;font-style:normal;font-size:12px}.rank.out progress{opacity:.35}progress{appearance:none;height:8px;width:min(260px,40vw);border:0;border-radius:4px;overflow:hidden;background:var(--line)}progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--green)}progress::-moz-progress-bar{background:var(--green)}
+.section-head{margin-top:40px}.plan{min-width:0}
+[hidden]{display:none!important}
+#plans{align-items:start}

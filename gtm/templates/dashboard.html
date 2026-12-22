@@ -12,19 +12,23 @@
   <main>
     <div class="eyebrow">RESEARCH → PLAN → APPROVE → EXECUTE</div>
     <h1>Good strategy needs<br>a human green light.</h1>
-    <p class="intro">Three agents. One approval queue. Every decision leaves a trace.<br>Explore seeded leads, draft a strategy, and generate a real invoice PDF.</p>
+    <p class="intro">One approval queue. Every decision leaves a trace.<br>Enrich leads, rank them, draft outreach from evidence, and approve every send.</p>
     <div class="notice">SANDBOX <span>No API keys · No email sent · Synthetic data only · Outputs stay on this machine</span></div>
     <section class="metrics"><div><strong id="pending">3</strong> awaiting approval</div><div><strong id="completed">0</strong> executed locally</div><div><strong id="events">3</strong> audit events</div><div><strong id="external">0</strong> live messages</div></section>
     <div class="section-head"><h2>01 / Approval queue</h2><span>Inspect the input → approve → execute</span></div>
     <p id="message" role="status" aria-live="polite"></p>
     <section id="plans" aria-label="Approval queue"></section>
     <div class="proposals"><span>Propose another plan</span>{% for kind, label in kinds.items() %}<button data-propose="{{ kind }}">+ {{ label }}</button>{% endfor %}</div>
-    <div class="section-head"><h2>02 / Safety controls</h2><span>Checked again at the moment of execution</span></div>
+    <div class="section-head"><h2>02 / Lead ranking</h2><span>Every point has a reason · unknown data scores zero</span></div>
+    <section id="ranking"></section>
+    <div class="section-head"><h2>03 / What is working</h2><span>Counts by signal type · dry runs reached nobody</span></div>
+    <section class="trail"><table><thead><tr><th>SIGNAL</th><th>MODE</th><th>EXECUTED</th><th>REPLIED</th><th>MEETING</th><th>BOUNCED</th><th>UNSUBSCRIBED</th><th>REJECTED</th></tr></thead><tbody id="learning"></tbody></table></section>
+    <div class="section-head"><h2>04 / Safety controls</h2><span>Checked again at the moment of execution</span></div>
     <section class="controls">
       <div><button id="pause" data-pause="1">Pause all sending</button><p id="limits"></p></div>
       <form id="suppress"><label>Never contact <input name="address" required maxlength="254" placeholder="person@company.example or @company.example"></label><label>Reason <input name="reason" required maxlength="300" placeholder="Opted out"></label><button>Suppress</button><ul id="suppressions"></ul></form>
     </section>
-    <div class="section-head"><h2>03 / Decision trail</h2><span><span id="chain"></span> · UTC timestamps</span></div>
+    <div class="section-head"><h2>05 / Decision trail</h2><span><span id="chain"></span> · UTC timestamps</span></div>
     <section class="trail"><table><thead><tr><th>EVENT</th><th>PLAN</th><th>ACTOR</th><th>UTC / DETAIL</th></tr></thead><tbody id="audit"></tbody></table></section>
     <footer>Approval is an explicit local action. This demo has no authentication; keep it on localhost.<br>Deterministic fixture adapters stand in for live Agno / LangGraph integrations.</footer>
   </main>

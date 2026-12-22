@@ -50,10 +50,11 @@ data, trigger a tool, or get something approved.
 **Known gaps**
 
 - The rules miss polite paraphrases, attacks in other languages, leetspeak and new encodings.
-  `KNOWN_MISSES` in `tests/test_guard.py` lists examples that get through today.
+  [docs/EVALS.md](docs/EVALS.md) lists examples that get through today.
 - They sometimes block ordinary copy. There is no override; correct the source text and propose again.
 - The corpus was written by this project, so its results are not an independent benchmark.
-- A model can still be persuaded to write something false. Read a draft before approving it.
+- Draft checks prove that quotes, numbers and names come from saved evidence. They cannot judge a
+  model's other words, so model drafts are flagged. Read them before approving.
 
 ## Reporting
 
