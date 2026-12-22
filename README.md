@@ -88,6 +88,35 @@ or `invoice`), `POST /api/plans/<id>/approve`, `POST /api/plans/<id>/execute`, a
 `X-CSRF-Token` from its `csrf-token` meta element. Transition POSTs take no body.
 There is no arbitrary tool, shell command or payload execution endpoint.
 
+### Work that leaves the machine
+
+A database rollback cannot unsend an email, so messages use an outbox instead of one transaction:
+
+```mermaid
+flowchart LR
+    A[Approved plan] --> C{Digest, expiry, kill switch,<br>suppression, allowlist, cap}
+    C -- refused --> B[409 + audit event]
+    C -- passed --> I[Commit intent]
+    I --> S[Send with no lock held]
+    S --> R[Commit result]
+    S -- timeout or crash --> U[outcome_unknown]
+    U --> H[A person checks the provider and settles it]
+```
+
+Sending is **dry-run by default** and never retried automatically. An approval covers one exact
+input (SHA-256) for 24 hours. Changing `GTM_SEND_MODE` never turns a dry-run approval into a send.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `GTM_SEND_MODE` | `dry_run` | `live` allows real sends |
+| `GTM_RECIPIENT_ALLOWLIST` | empty | Live recipients, e.g. `me@co.example,@co.example`. Empty blocks all; `*` allows all |
+| `GTM_DAILY_SEND_CAP` | `20` | Messages per rolling 24 hours |
+| `GTM_KILL_SWITCH` | off | `1` blocks all outbox work; the dashboard cannot override it |
+| `GTM_APPROVAL_TTL_MINUTES` | `1440` | How long an approval lasts |
+
+Audit rows form a hash chain. `python -m gtm verify` checks it without writing to the database.
+Save the printed head somewhere else and pass it back with `--head` to detect a removed tail.
+
 ## Checks you can reproduce
 
 ```sh
@@ -111,8 +140,8 @@ Coverage XML is uploaded with each run. Pages deploys after those checks pass.
 
 - No live web research, LLM inference, email delivery, Telegram messaging, CRM writes or payments.
 - No autonomous approval, authenticated multi-user review, hosted backend or production deployment.
-- No cryptographic audit integrity: SQLite triggers prevent application updates/deletes, but a
-  machine owner can replace the database. This is a local demonstration, not a compliance system.
+- No protection from the machine owner: the hash chain exposes edits, but someone with file access
+  can rebuild the whole chain. Only a head hash saved elsewhere catches that.
 - No claim that archived live integrations are guarded or tested by the demo suite. Their former
   import-time scratch scripts are now opt-in `manual_*.py` probes under `examples/`.
 

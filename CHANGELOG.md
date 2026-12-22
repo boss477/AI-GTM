@@ -5,6 +5,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added: outbox and safety controls
+
+- Messages run through an outbox: intent is committed before sending, and an uncertain result
+  becomes `outcome_unknown` for a person to settle. Nothing is retried automatically.
+- Approvals are bound to a SHA-256 of the exact input and expire. Approvals recorded by earlier
+  versions have no digest, so those plans must be proposed again.
+- Kill switch, suppression list, live recipient allowlist, daily send cap and plan rejection.
+- Hash-chained audit log and `python -m gtm verify`.
+
 ### Security
 
 - Removed hardcoded Supabase and Exa credentials from `dashboard/` and `hunter_agent/`; they are now
