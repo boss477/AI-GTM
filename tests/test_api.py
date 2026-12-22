@@ -103,3 +103,4 @@ def test_malformed_bodies_are_rejected(client, csrf, url, body):
 def test_live_mode_is_reported(tmp_path):
     app = create_app(tmp_path, Settings(send_mode="live"))
     assert app.test_client().get("/health").json["external_calls"] is True
+    assert "can contact outside services" in app.test_client().get("/").text

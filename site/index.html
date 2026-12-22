@@ -1,23 +1,23 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI-GTM · Human-approved GTM work</title>
-<meta name="description" content="Run a local approval-first GTM workbench in one command. No API keys. Real audit trail and PDF output.">
+<meta name="description" content="Enrich, rank, draft and send GTM outreach with human approval at every step. Runs offline with no API keys.">
 <link rel="canonical" href="https://boss477.github.io/AI-GTM/">
 <link rel="stylesheet" href="styles.css"></head><body>
 <header><a class="brand" href="./">AI ↗ GTM</a><a href="https://github.com/boss477/AI-GTM">View on GitHub ↗</a></header>
 <main><p class="eyebrow">RESEARCH → PLAN → APPROVE → EXECUTE</p>
 <h1>Good strategy needs<br>a human green light.</h1>
-<p class="intro">Turn seeded market signals into human-approved GTM work in one local command.<br>Three fixture agents. One approval queue. Every decision leaves a trace.</p>
-<div class="labels">NO API KEYS · NO OUTBOUND CALLS · SYNTHETIC DATA · MIT LICENSE</div>
-<section><h2>The actual workbench</h2><img src="images/approval-gate.png" alt="Real dashboard with hunter, strategist and invoice plans, approval buttons, local outputs and audit trail" width="1440" loading="eager"></section>
-<section><h2>See the gate in 30 seconds</h2><p>Inspect the saved input, approve it, execute locally, then download the real synthetic invoice PDF.</p><img src="images/approval-flow.gif" alt="30-second walkthrough of the working approval gate" width="960" loading="lazy"><p>The GIF is a recording of actual local browser states. This static page does not run a backend.</p></section>
-<section><h2>Run the same demo</h2><p>Prerequisites: Git and Docker with Compose v2, running Linux containers. The first build needs internet; the app itself runs offline.</p>
+<p class="intro">Find good leads, write outreach you can back up, and send nothing until a person says yes.</p>
+<div class="labels">NO API KEYS · DRY-RUN BY DEFAULT · SYNTHETIC DEMO DATA</div>
+<section><h2>The actual workbench</h2><img src="images/approval-gate.png" alt="Dashboard with enriched leads, outreach drafts, an edited message and a blocked prompt injection" width="1440" loading="eager"></section>
+<section><h2>See the gate in 30 seconds</h2><p>Block a poisoned lead, enrich and rank the rest, edit a draft, approve it and run it dry.</p><img src="images/approval-flow.gif" alt="30-second walkthrough of the working approval gate" width="960" loading="lazy"><p>The GIF is a recording of actual local browser states. This static page does not run a backend.</p></section>
+<section><h2>Run the same demo</h2><p>Prerequisites: Git and Docker with Compose v2, running Linux containers. The first build needs internet; the demo itself runs offline.</p>
 <pre><code>git clone https://github.com/boss477/AI-GTM.git
 cd AI-GTM
 docker compose up --build</code></pre><p>Or run <code>make demo</code> after cloning. Open <a href="http://localhost:5000">localhost:5000</a> once healthy.</p>
 <p>1. Inspect a seeded plan. 2. Approve it. 3. Execute locally. The output and ordered audit events appear in the dashboard. No email or payment is sent.</p></section>
-<section><h2>One queue is the spine</h2><div class="architecture">Seeded inputs → Proposed plan → Human approval → Execute once → Local output<br>Every step → SQLite audit log · Invalid transitions → blocked and logged</div>
-<p>Hunter ranks three fixture leads. Strategist drafts an evidence-based plan. Invoice generates a readable USD 250 PDF. All use the same transactional gate.</p></section>
-<section><h2>Deliberate limits</h2><p>Deterministic fixture adapters stand in for live Agno / LangGraph integrations, retained under examples/. No live research, LLM inference, outreach, payments or authenticated multi-user review. Keep the demo on localhost.</p><p>The audit log is not cryptographically tamper-evident. Previously exposed credentials still require issuer-side rotation and coordinated history cleanup; a clean working tree does not prove old credentials were revoked.</p></section>
-<footer><a href="https://github.com/boss477/AI-GTM#readme">README and architecture</a> · <a href="https://github.com/boss477/AI-GTM/actions/workflows/ci.yml">CI and coverage</a> · <a href="https://github.com/boss477/AI-GTM/blob/main/SECURITY.md">Security policy</a> · <a href="https://github.com/boss477/AI-GTM/blob/main/LICENSE">MIT</a></footer>
+<section><h2>One queue is the spine</h2><div class="architecture">Untrusted data → Injection guard → Proposed plan → Human approval → Execute once<br>Every step → hash-chained audit log · Invalid transitions → blocked and logged</div>
+<p>Enrichment, ICP ranking, evidence-linked outreach, market teardowns and messages all use the same gate. Gmail, Slack and HubSpot are available through Composio when you turn them on.</p></section>
+<section><h2>Deliberate limits</h2><p>Live services are opt-in and tested against stubs, not live accounts. Injection detection is not complete; the eval results list what gets through. There are no logins, so keep it on localhost.</p><p>The audit chain exposes edits, but someone with file access can rebuild it unless you save its head elsewhere. Previously exposed credentials still require issuer-side rotation and coordinated history cleanup; a clean working tree does not prove old credentials were revoked.</p></section>
+<footer><a href="https://github.com/boss477/AI-GTM#readme">README and architecture</a> · <a href="https://github.com/boss477/AI-GTM/actions/workflows/ci.yml">CI and coverage</a> · <a href="https://github.com/boss477/AI-GTM/blob/main/SECURITY.md">Security policy</a> · <a href="https://github.com/boss477/AI-GTM/blob/main/LICENSE">License</a></footer>
 </main></body></html>

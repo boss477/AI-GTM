@@ -156,6 +156,7 @@ Address = Annotated[str, Field(max_length=254, pattern=r"^[^@\s]*@[^@\s]+\.[^@\s
 class DraftChoice(Strict):
     lead: Annotated[int, Field(ge=0)]
     step: Annotated[int, Field(ge=0, le=2)]
+    connector: ConnectorName = "gmail"
 
 
 class Revision(Strict):

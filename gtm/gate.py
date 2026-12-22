@@ -30,6 +30,7 @@ from gtm.agents import (
     strategize,
 )
 from gtm.config import Settings
+from gtm.connectors import REGISTRY, ComposioDispatcher, account, inert_for_slack
 from gtm.dispatch import Dispatcher, NoLiveConnector, Rejected
 from gtm.enrichment import (
     GOOD_ENOUGH,
@@ -44,14 +45,14 @@ from gtm.icp import rank
 from gtm.invoices import generate_invoice
 from gtm.model import ModelClient
 from gtm.outreach import draft_all
-from gtm.schemas import EnrichedLead, Evidence, IcpConfig, Market, Message, Offer
+from gtm.schemas import ConnectorName, EnrichedLead, Evidence, IcpConfig, Market, Message, Offer
 from gtm.teardown import teardown
 
 KINDS = {
     "hunter": "Score three seeded market signals",
     "strategist": "Draft a strategy from seeded lead evidence",
     "invoice": "Generate a synthetic USD 250 invoice PDF",
-    "message": "Send one email through the outbox",
+    "message": "Send one message through the outbox",
     "enrich": "Enrich leads with company and contact data",
     "clay_import": "Import a finished Clay table",
     "attack": "Try to hack it: a poisoned lead",
@@ -134,6 +135,8 @@ class Queue:
         self.path = path
         self.settings = settings or Settings()
         self.dispatcher = dispatcher or NoLiveConnector()
+        if dispatcher is None and self.settings.composio_mcp_url:
+            self.dispatcher = ComposioDispatcher(self.settings, transport)
         self.now = now
         self.providers = build_providers(self.settings, transport)
         self.model = (
@@ -333,11 +336,18 @@ class Queue:
     def _drafter(self) -> str:
         return f"model:{self.settings.model_id}" if self.model else "template"
 
-    def _message(self, recipient: str, subject: str, body: str, **context: Any) -> Message:
+    def _message(
+        self,
+        recipient: str,
+        subject: str,
+        body: str,
+        connector: ConnectorName = "gmail",
+        **context: Any,
+    ) -> Message:
         return Message(
-            connector="gmail",
-            tool="GMAIL_SEND_EMAIL",
-            account="demo",
+            connector=connector,
+            tool=REGISTRY[connector].tool,
+            account=account(self.settings),
             mode="live" if self.settings.send_mode == "live" else "dry_run",
             recipient=recipient,
             subject=subject,
@@ -383,8 +393,12 @@ class Queue:
         source = "lead file" if self.settings.leads_file and kind != "invoice" else "fixture"
         return self._insert(db, kind, payload, f"Immutable {source} input snapshot", blocked)
 
-    def propose_message(self, plan_id: int, lead: int, step: int) -> int:
+    def propose_message(
+        self, plan_id: int, lead: int, step: int, connector: ConnectorName = "gmail"
+    ) -> int:
         """Turn one draft from an executed outreach plan into a message to approve."""
+        if connector not in self.settings.connectors:
+            raise GateError(f"The {connector} connector is not enabled")
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             row = self._plan(db, plan_id)
@@ -393,21 +407,46 @@ class Queue:
             drafts = json.loads(row["result"])["drafts"]
             if lead >= len(drafts):
                 raise NotFound("Draft not found")
-            chosen, text = drafts[lead], drafts[lead]["steps"][step]
-            flags = self._flags(db, chosen["recipient"], text["evidence"])
-            if chosen["author"] == "model":
-                flags.append("Written by a model; check the wording around each quote")
-            message = self._message(
-                recipient=chosen["recipient"],
-                subject=text["subject"],
-                body=text["body"],
-                company=chosen["company"],
-                signal=chosen["signal"],
-                evidence=[Evidence.model_validate(item) for item in text["evidence"]],
-                flags=flags,
-            )
-            detail = f"Step {step + 1} of outreach plan #{plan_id}"
+            message = self._from_draft(db, drafts[lead], step, connector)
+            detail = f"{connector}, from step {step + 1} of outreach plan #{plan_id}"
             return self._insert(db, "message", message.model_dump(), detail)
+
+    def _from_draft(
+        self, db: sqlite3.Connection, draft: Any, step: int, connector: ConnectorName
+    ) -> Message:
+        text = draft["steps"][step]
+        company, recipient = draft["company"], draft["recipient"]
+        context: dict[str, Any] = {"connector": connector, "company": company}
+        if connector == "slack":
+            # The signal is left out, so only messages to leads count as outreach results.
+            return self._message(
+                recipient=self.settings.slack_channel,
+                subject=inert_for_slack(f"Outreach drafted for {company}"),
+                body=inert_for_slack(
+                    f"Signal: {draft['signal']}\nEmail subject: {text['subject']}"
+                ),
+                **context,
+            )
+        if connector == "hubspot":
+            return self._message(
+                recipient=recipient,
+                subject=f"New contact: {company}",
+                body=f"Create a HubSpot contact with email {recipient} and company {company}.",
+                flags=self._flags(db, recipient, []),
+                **context,
+            )
+        flags = self._flags(db, recipient, text["evidence"])
+        if draft["author"] == "model":
+            flags.append("Written by a model; check the wording around each quote")
+        return self._message(
+            recipient=recipient,
+            subject=text["subject"],
+            body=text["body"],
+            signal=draft["signal"],
+            evidence=[Evidence.model_validate(item) for item in text["evidence"]],
+            flags=flags,
+            **context,
+        )
 
     def _flags(self, db: sqlite3.Connection, recipient: str, evidence: list[Any]) -> list[str]:
         flags = [
@@ -429,6 +468,8 @@ class Queue:
             if row["kind"] != "message" or row["status"] not in ("proposed", "approved"):
                 raise GateError("Only a message that has not been sent can be edited")
             old = json.loads(row["payload"])
+            if not REGISTRY[old["connector"]].editable:
+                raise GateError("This connector sends fields, not text; there is nothing to edit")
             if (subject, body) == (old["subject"], old["body"]):
                 raise GateError("Nothing was changed")
             kept = [item for item in old.get("evidence", []) if item["quote"] in body]
@@ -521,6 +562,16 @@ class Queue:
                 ],
                 "outcomes": [dict(row) for row in db.execute("SELECT * FROM outcomes")],
                 "learning": self._learning(db),
+                "connectors": [
+                    {
+                        "name": name,
+                        "tool": connector.tool,
+                        "purpose": connector.purpose,
+                        "editable": connector.editable,
+                        "enabled": name in self.settings.connectors,
+                    }
+                    for name, connector in REGISTRY.items()
+                ],
                 "controls": {
                     "paused": self._paused(db),
                     "paused_by_environment": self.settings.paused,
@@ -697,6 +748,10 @@ class Queue:
         message = Message.model_validate(payload)
         if message.mode != self.settings.send_mode:
             return f"Approved for {message.mode} but the workspace is {self.settings.send_mode}"
+        if message.connector not in self.settings.connectors:
+            return f"The {message.connector} connector is not enabled"
+        if message.account != account(self.settings):
+            return "The connected account changed since approval; propose a new plan"
         if matches(message.recipient, self._suppressed(db)):
             return "Recipient is on the suppression list"
         if message.mode == "live":

@@ -1,26 +1,30 @@
 # AI-GTM
 
-**Turn seeded market signals into human-approved GTM work in one local command.**
+**Find good leads, write outreach you can back up, and send nothing until a person says yes.**
 
-![The real approval workbench: three fixture agents, explicit approval, local output and audit trail](docs/images/approval-gate.png)
+![The approval workbench: enriched leads, outreach drafts with evidence, an edited message and a blocked prompt injection](docs/images/approval-gate.png)
 
 [![CI](https://github.com/boss477/AI-GTM/actions/workflows/ci.yml/badge.svg)](https://github.com/boss477/AI-GTM/actions/workflows/ci.yml)
 [![Coverage](docs/images/coverage.svg)](https://github.com/boss477/AI-GTM/actions/workflows/ci.yml)
-[![MIT license](docs/images/license.svg)](LICENSE)
+[![License: MIT + No Claude](docs/images/license.svg)](LICENSE)
 [![Python 3.10+](docs/images/python.svg)](pyproject.toml)
 [![Docker](docs/images/docker.svg)](Dockerfile)
 [![PRs welcome](docs/images/prs.svg)](CONTRIBUTING.md)
 [![Last commit](docs/images/last-commit.svg)](https://github.com/boss477/AI-GTM/commits/main)
 [![Ruff](docs/images/ruff.svg)](https://docs.astral.sh/ruff/)
 
-## See the gate in 30 seconds
+- **Approval is enforced in code.** One queue guards every agent. An approval covers one exact input,
+  expires, and cannot be reused.
+- **Claims have sources.** Each draft quotes saved evidence with its source, date and confidence.
+- **Hostile text is expected.** Leads and web data are screened for prompt injection, and models that
+  read them have no tools.
+- **Offline by default.** The demo needs no keys and sends nothing. Live services are opt-in.
 
-![30-second recording of actual browser states: inspect input, approve, execute, download the invoice and inspect the audit log](docs/images/approval-flow.gif)
+## See it in 30 seconds
 
-[Project page with the same demo and screenshots](https://boss477.github.io/AI-GTM/).
-The demo uses deterministic fixture adapters for the hunter and strategist, plus a real PDF generator.
-The original Agno / LangGraph integrations are retained under [examples/](examples/README.md).
-No API keys, model download, Supabase account, or `.env` setup is needed.
+![30-second recording: a poisoned lead is blocked, leads are enriched and ranked, a draft is edited, approved and dry-run, and the audit trail records each step](docs/images/approval-flow.gif)
+
+[Project page](https://boss477.github.io/AI-GTM/) · [Eval results](docs/EVALS.md) · [Threat model](SECURITY.md#threat-model-untrusted-text)
 
 ## Run it
 
@@ -35,13 +39,13 @@ docker compose up --build
 
 Once cloned, **`make demo`** runs the same command (Make is optional). Open
 **[http://localhost:5000](http://localhost:5000)** when the container is healthy.
-The dashboard, hunter, invoice system and strategist run together in one process, sharing one queue.
+Everything runs in one process with one queue.
 
-1. Inspect any seeded plan's input. There are three synthetic leads with intent scores 9, 7 and 4.
-2. Click **Approve plan**. Execution is still a separate action.
-3. Click **Execute locally**. See ranked leads, an evidence-based strategy draft, or a downloadable
-   synthetic USD 250 invoice PDF. Every transition appears in the decision trail.
-4. Propose another fixture plan to repeat. No email, outreach, payment or database API call is sent.
+1. Click **Try to hack it**. A lead carrying a prompt injection is blocked before any agent reads it.
+2. Propose **Enrich**, then **Rank leads**, then **Draft outreach**. Approve and execute each one.
+3. On a draft, click **Prepare gmail**. Check the evidence, edit the text if you like, then approve
+   and execute it. The dry run shows exactly what would have been sent.
+4. The three seeded plans (hunter, strategist and an invoice PDF) work the same way.
 
 State survives restarts in a Docker volume. Stop with `Ctrl+C`; restart with the same command.
 For a **fresh synthetic demo only**, run `docker compose down -v`, then start again. This removes
@@ -58,35 +62,61 @@ python -m gtm
 ```
 
 This binds to 127.0.0.1:5000 and persists state in `.demo/queue.sqlite3`.
-`GTM_DATA_DIR` and `GTM_HOST` are optional process-environment overrides. No `.env` is loaded.
+Settings come from the process environment; no `.env` file is loaded. [.env.example](.env.example)
+lists them all.
 Keep the demo on localhost: it has no authentication or verified reviewer identities.
 
-## How approval is enforced
+## How it fits together
 
 ```mermaid
-flowchart LR
-    F[Seeded fixture inputs] --> H[Hunter / Strategist / Invoice adapters]
-    H --> P[Proposed plan + immutable input snapshot]
-    P --> A[Explicit human approval]
-    A --> E[Execute once in SQLite transaction]
-    E --> O[Local lead ranking / strategy / PDF bytes]
-    P -.-> L[Ordered append-only audit table]
-    A -.-> L
-    E -.-> L
-    B[Premature or repeated execution] --> X[409 blocked + audit event]
-    X -.-> L
+flowchart TB
+    subgraph sources[Untrusted sources]
+        L[Lead file or fixtures]
+        E[Hunter / Clay / fixtures]
+        M[Competitor notes]
+    end
+    sources --> G[Guard: normalize, scan, block]
+    G -- flagged --> X[blocked: possible prompt injection]
+    G -- clean --> P[Plan with an immutable input snapshot]
+    P --> A{Human approval of that exact input}
+    A -- local work --> T[One SQLite transaction:<br>score, teardown, strategy, PDF]
+    A -- outside work --> O[Outbox: safety checks, intent, call, result]
+    O --> N[Enrichment and drafts]
+    N --> P
+    O -- dry run by default --> D[Recorded, not sent]
+    O -- live, opt-in --> C[Composio MCP: Gmail, Slack, HubSpot]
+    P & A & T & O & X -.-> H[(Hash-chained audit log)]
 ```
+
+## How approval is enforced
 
 Every agent uses the same `Queue.transition` boundary. Execution before approval returns 409 and
 writes a blocked event. Concurrent requests cannot execute twice. Approval cannot replace the saved
 input. A failed plan is recorded as failed and needs a new proposal and approval to retry.
 PDF bytes and results commit with the execution audit event; no external effect needs rolling back.
 
-API: `GET /health`, `GET /api/state`, `POST /api/plans` with `{"kind":"hunter"}` (also `strategist`
-or `invoice`), `POST /api/plans/<id>/approve`, `POST /api/plans/<id>/execute`, and
-`GET /api/plans/<id>/invoice.pdf`. POSTs require the dashboard session cookie and the
-`X-CSRF-Token` from its `csrf-token` meta element. Transition POSTs take no body.
-There is no arbitrary tool, shell command or payload execution endpoint.
+<details><summary>HTTP API</summary>
+
+Every POST needs the dashboard session cookie and the `X-CSRF-Token` from its `csrf-token` meta
+element. Bodies are JSON with a strict schema.
+
+| Request | Body |
+| --- | --- |
+| `GET /health`, `GET /api/state` | |
+| `POST /api/plans` | `{"kind": "hunter"}`, or `strategist`, `invoice`, `enrich`, `icp`, `outreach`, `teardown`, `message`, `attack` |
+| `POST /api/plans/<id>/approve`, `/execute` | none |
+| `POST /api/plans/<id>/reject` | `{"reason": "..."}` |
+| `POST /api/plans/<id>/messages` | `{"lead": 0, "step": 0, "connector": "gmail"}` |
+| `POST /api/plans/<id>/revise` | `{"subject": "...", "body": "..."}` |
+| `POST /api/plans/<id>/resolve` | `{"delivered": true}` |
+| `POST /api/plans/<id>/outcome` | `{"outcome": "replied"}`, or `meeting`, `bounced`, `unsubscribed` |
+| `POST /api/controls` | `{"paused": true}` |
+| `POST /api/suppressions`, `/api/suppressions/remove` | `{"address": "...", "reason": "..."}`; remove takes only `address` |
+| `GET /api/plans/<id>/invoice.pdf`, `/report.md` | |
+
+There is no endpoint for an arbitrary tool, shell command or recipient.
+
+</details>
 
 ### Work that leaves the machine
 
@@ -113,6 +143,41 @@ input (SHA-256) for 24 hours. Changing `GTM_SEND_MODE` never turns a dry-run app
 | `GTM_DAILY_SEND_CAP` | `20` | Messages per rolling 24 hours |
 | `GTM_KILL_SWITCH` | off | `1` blocks all outbox work; the dashboard cannot override it |
 | `GTM_APPROVAL_TTL_MINUTES` | `1440` | How long an approval lasts |
+
+### Connectors
+
+| Connector | Composio tool | What it does |
+| --- | --- | --- |
+| `gmail` | `GMAIL_SEND_EMAIL` | Emails the lead |
+| `slack` | `SLACK_SEND_MESSAGE` | Tells your team in `GTM_SLACK_CHANNEL` |
+| `hubspot` | `HUBSPOT_CREATE_CONTACT` | Adds the lead to the CRM |
+
+To send for real:
+
+1. In [Composio](https://docs.composio.dev/docs/sessions-via-mcp), connect your accounts and create a
+   session limited to the tools above. Use the direct-tools preset so they are listed by name:
+
+   ```sh
+   curl -s https://backend.composio.dev/api/v3.1/tool_router/session \
+     -H "x-api-key: $COMPOSIO_API_KEY" -H "Content-Type: application/json" -d '{
+       "user_id": "me", "toolkits": {"enable": ["gmail"]},
+       "tools": {"gmail": {"enable": ["GMAIL_SEND_EMAIL"]}},
+       "manage_connections": {"enable": false}, "workbench": {"enable": false},
+       "preload": {"tools": "all"}, "search": {"enable": false},
+       "execute": {"enable_multi_execute": false}}'
+   ```
+
+2. Set `COMPOSIO_API_KEY` and `COMPOSIO_MCP_URL` (the session's MCP URL).
+   `COMPOSIO_ACCOUNT` is a label shown to the reviewer.
+3. Set `GTM_RECIPIENT_ALLOWLIST` to your own address, and add the Slack channel if you use it.
+4. Set `GTM_SEND_MODE=live`, restart, and send yourself one message before widening the list.
+
+The tool's live schema is checked before each send. If it changed, the plan fails and nothing is
+sent. LinkedIn is left out on purpose because automated messaging risks account restrictions.
+`GTM_CONNECTORS` limits which connectors are available.
+
+> The connectors, Hunter, Clay and the model endpoint are tested against stubbed responses, not live
+> accounts. Treat your first live run as a test.
 
 ### Enrichment
 
@@ -175,13 +240,15 @@ python -m pip install -e '.[dev]'
 python -m ruff check .
 python -m mypy
 python -m pytest
+python -m gtm eval --check
 ```
 
-The suite covers approval bypass, replay, concurrency, failure, immutable input/audit rows,
-case-insensitive lead scoring, readable PDF contents/totals and API routes. All tests run offline
+The suite covers approval bypass, replay, concurrency, crashes and timeouts during a send, tampering
+with input and audit rows, the injection corpus, unsupported claims, provider and MCP failures, and
+the API. All tests run offline
 with socket connections blocked. Coverage must stay at least **90%**; the badge is generated from
 `coverage.xml` and CI rejects a stale number. The single [CI workflow](.github/workflows/ci.yml)
-runs Ruff, strict mypy over all supported agent/app code in `gtm/`, pytest on Python 3.10 and 3.12,
+runs Ruff, strict mypy over `gtm/`, pytest and the evals on Python 3.10 and 3.12,
 a tracked-tree credential scan, Docker build and an HTTP smoke test against the running container.
 Coverage XML is uploaded with each run. Pages deploys after those checks pass.
 
@@ -189,8 +256,12 @@ Coverage XML is uploaded with each run. Pages deploys after those checks pass.
 
 ## What this deliberately does not do
 
-- No live web research, LLM inference, email delivery, Telegram messaging, CRM writes or payments.
-- No autonomous approval, authenticated multi-user review, hosted backend or production deployment.
+- No external call by default, and none without an approved plan. No payments, ever.
+- No autonomous approval, automatic retries, scheduled sending or LinkedIn automation.
+- No logins or verified reviewer identity. This is a single-user tool for localhost, not a hosted
+  service.
+- No web crawling. It reads the lead, enrichment and competitor data you give it.
+- No promise that injection detection is complete, or that a quoted source is true.
 - No protection from the machine owner: the hash chain exposes edits, but someone with file access
   can rebuild the whole chain. Only a head hash saved elsewhere catches that.
 - No claim that archived live integrations are guarded or tested by the demo suite. Their former

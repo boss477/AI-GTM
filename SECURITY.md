@@ -10,7 +10,7 @@ The demo binds to localhost (Docker publishes only 127.0.0.1). By default it use
 no outbound calls, never sends email, and stores only synthetic data. Keys come from the process
 environment and are never written to the database, the audit log or an error message. POST actions require a same-session CSRF
 token; cookies are HttpOnly and SameSite=Strict. Trusted-host checks mitigate DNS rebinding.
-This is a single-user local demo with **no authentication or reviewer identity verification**.
+This is a single-user local tool with **no authentication or reviewer identity verification**.
 Do not expose it through a tunnel, reverse proxy, or public interface.
 
 Plans have immutable input snapshots. Approval, execution, outputs and ordered audit events are
@@ -22,7 +22,8 @@ by comparing against a head hash you saved elsewhere (`--head`).
 
 Messages are dry-run unless `GTM_SEND_MODE=live`. Live sends also need an allowlisted recipient that
 is not suppressed, room under the daily cap, and the kill switch off, all checked when the plan is
-executed. The intent is committed before sending. An uncertain result is never retried.
+executed. An approval is also tied to one connected account. Only three fixed Composio tools can be
+called, and the API key is only sent to `composio.dev`. The intent is committed before sending. An uncertain result is never retried.
 
 ## Threat model: untrusted text
 
