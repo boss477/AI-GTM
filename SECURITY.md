@@ -6,8 +6,9 @@ Security fixes target `main`, specifically the local fixture workbench in `gtm/`
 Archived `examples/` are reference integrations, not production-supported services, and bypass the
 demo queue. Do not give them live credentials without reviewing and adding approval enforcement.
 
-The demo binds to localhost (Docker publishes only 127.0.0.1), uses no API keys, makes no outbound
-calls, never sends email, and stores only synthetic data. POST actions require a same-session CSRF
+The demo binds to localhost (Docker publishes only 127.0.0.1). By default it uses no API keys, makes
+no outbound calls, never sends email, and stores only synthetic data. Keys come from the process
+environment and are never written to the database, the audit log or an error message. POST actions require a same-session CSRF
 token; cookies are HttpOnly and SameSite=Strict. Trusted-host checks mitigate DNS rebinding.
 This is a single-user local demo with **no authentication or reviewer identity verification**.
 Do not expose it through a tunnel, reverse proxy, or public interface.
@@ -22,6 +23,37 @@ by comparing against a head hash you saved elsewhere (`--head`).
 Messages are dry-run unless `GTM_SEND_MODE=live`. Live sends also need an allowlisted recipient that
 is not suppressed, room under the daily cap, and the kill switch off, all checked when the plan is
 executed. The intent is committed before sending. An uncertain result is never retried.
+
+## Threat model: untrusted text
+
+Anyone can write text that ends up in a lead, an enrichment field or a competitor's website. We
+assume an attacker controls that text completely and wants to change a score or draft, leak other
+data, trigger a tool, or get something approved.
+
+**What limits the damage, whether or not an attack is detected**
+
+- Models get no tools. Untrusted text can influence wording, never call anything.
+- The recipient comes from the lead record, never from model output.
+- Nothing leaves the machine without a person approving the exact text and destination.
+- Model replies must match a strict schema; anything else fails the plan.
+- Instructions and data are separate messages. Data sits between randomly generated markers, with
+  `<` and `>` escaped so it cannot forge them.
+
+**Detection, as a second layer**
+
+- Unicode is normalized, and invisible or direction-changing characters are removed and flagged.
+- Pattern rules look for instruction overrides, role spoofing, exfiltration, tool coercion, approval
+  bypass and score manipulation. They also check lookalike letters, spaced letters, base64, hex,
+  rot13, percent and HTML escapes, and attacks split across fields.
+- An optional model check runs on enriched records. If it is unavailable, the plan fails.
+
+**Known gaps**
+
+- The rules miss polite paraphrases, attacks in other languages, leetspeak and new encodings.
+  `KNOWN_MISSES` in `tests/test_guard.py` lists examples that get through today.
+- They sometimes block ordinary copy. There is no override; correct the source text and propose again.
+- The corpus was written by this project, so its results are not an independent benchmark.
+- A model can still be persuaded to write something false. Read a draft before approving it.
 
 ## Reporting
 

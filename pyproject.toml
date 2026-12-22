@@ -20,7 +20,7 @@ ai-gtm = "gtm.__main__:main"
 include = ["gtm*"]
 
 [tool.setuptools.package-data]
-gtm = ["templates/*.html", "static/*", "fixtures/*.json"]
+gtm = ["templates/*.html", "static/*", "fixtures/*.json", "fixtures/evals/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
