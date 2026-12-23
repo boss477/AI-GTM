@@ -15,7 +15,13 @@ Do not expose it through a tunnel, reverse proxy, or public interface.
 Plans have immutable input snapshots. Approval, execution, outputs and ordered audit events are
 stored in SQLite transactions. Concurrent execution is serialized; an executed or failed plan cannot
 be replayed. Audit rows reject SQL UPDATE/DELETE, but a person who controls the database file can
-replace it or drop triggers. The audit log is **not cryptographically tamper-evident**.
+replace it or drop triggers. Audit rows are hash-chained, so `python -m gtm verify` detects edited,
+inserted or removed rows. Someone who rebuilds the entire chain, or cuts its tail, is only detected
+by comparing against a head hash you saved elsewhere (`--head`).
+
+Messages are dry-run unless `GTM_SEND_MODE=live`. Live sends also need an allowlisted recipient that
+is not suppressed, room under the daily cap, and the kill switch off, all checked when the plan is
+executed. The intent is committed before sending. An uncertain result is never retried.
 
 ## Reporting
 

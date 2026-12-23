@@ -3,6 +3,9 @@ from io import BytesIO
 import pytest
 from pypdf import PdfReader
 
+from gtm.app import create_app
+from gtm.config import Settings
+
 
 def test_dashboard_health_state_and_assets(client):
     assert client.get("/").status_code == 200
@@ -60,3 +63,43 @@ def test_valid_proposal_and_invalid_transitions(client, csrf):
         client.post("/api/plans/1/approve", json={"payload": []}, headers=csrf).status_code == 400
     )
     assert client.get("/api/state").json["plans"][0]["status"] == "proposed"
+
+
+def test_message_controls_and_settlement_routes(client, csrf):
+    def post(url, body=None):
+        return client.post(url, json=body, headers=csrf).status_code
+
+    assert post("/api/plans", {"kind": "message"}) == 201
+    assert client.post("/api/plans/4/approve", headers=csrf).status_code == 200
+    assert post("/api/controls", {"paused": True}) == 200
+    assert client.get("/api/state").json["controls"]["paused"] is True
+    assert client.post("/api/plans/4/execute", headers=csrf).status_code == 409
+    assert post("/api/controls", {"paused": False}) == 200
+    assert client.post("/api/plans/4/execute", headers=csrf).status_code == 200
+    assert post("/api/plans/4/resolve", {"delivered": True}) == 409
+    assert post("/api/plans/1/reject", {"reason": "weak"}) == 200
+    entry = {"address": "a@b.example", "reason": "opted out"}
+    assert post("/api/suppressions", entry) == 200
+    assert client.get("/api/state").json["suppressions"] == [entry]
+    assert post("/api/suppressions/remove", {"address": "a@b.example"}) == 200
+    assert post("/api/suppressions/remove", {"address": "a@b.example"}) == 404
+
+
+@pytest.mark.parametrize(
+    "url,body",
+    [
+        ("/api/controls", {"paused": "yes"}),
+        ("/api/controls", None),
+        ("/api/suppressions", {"address": "not-an-address", "reason": "x"}),
+        ("/api/suppressions", {"address": "a@b.example", "reason": ""}),
+        ("/api/plans/1/reject", {"reason": "x", "status": "executed"}),
+        ("/api/plans/1/resolve", {"delivered": 1}),
+    ],
+)
+def test_malformed_bodies_are_rejected(client, csrf, url, body):
+    assert client.post(url, json=body, headers=csrf).status_code == 400
+
+
+def test_live_mode_is_reported(tmp_path):
+    app = create_app(tmp_path, Settings(send_mode="live"))
+    assert app.test_client().get("/health").json["external_calls"] is True
