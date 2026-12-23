@@ -30,8 +30,8 @@ def teardown(market: Market) -> dict[str, Any]:
         criterion, others = row["criterion"], row["competitors"]
         weak = [name for name, support in others.items() if support in ("no", "partial")]
         strong = [name for name, support in others.items() if support == "yes"]
-        everyone = {market.product: row["ours"], **others}
-        unknown += [f"{name}: {criterion}" for name in everyone if everyone[name] == "unknown"]
+        everyone = [(market.product, row["ours"]), *others.items()]
+        unknown += [f"{name}: {criterion}" for name, support in everyone if support == "unknown"]
         if row["ours"] == "yes" and weak:
             strength = sum(WEIGHT[others[name]] for name in weak)
             openings.append({"criterion": criterion, "against": weak, "strength": strength})

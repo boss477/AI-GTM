@@ -25,7 +25,7 @@ def verify(expected_head: str | None) -> int:
         return 2
     try:
         report = Queue.verify_file(path)
-    except sqlite3.Error as exc:
+    except (sqlite3.Error, TypeError, ValueError) as exc:
         print(f"Cannot verify {path}: {exc}")
         return 2
     if not report["valid"]:

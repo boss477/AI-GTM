@@ -3,7 +3,7 @@ import json
 import pytest
 
 from gtm.config import Settings
-from gtm.connectors import REGISTRY, account, inert_for_slack
+from gtm.connectors import REGISTRY, accepts_text, account, inert_for_slack
 from gtm.gate import GateError, Queue
 from gtm.http import Response
 
@@ -272,3 +272,15 @@ def test_no_connectors_means_no_messages(tmp_path):
     assert settings.connectors == ()
     with pytest.raises(GateError, match="gmail connector is not enabled"):
         Queue(tmp_path / "db", settings).propose("message")
+
+
+def test_contacts_come_from_the_first_step_only(tmp_path):
+    queue, _ = prepare(tmp_path, Composio())
+    with pytest.raises(GateError, match="first step"):
+        queue.propose_message(4, 0, 1, "hubspot")
+
+
+def test_every_schema_alternative_must_accept_text():
+    text, number = [{"type": "string"}], [{"type": "number"}]
+    assert accepts_text({"anyOf": text, "oneOf": text})
+    assert not accepts_text({"anyOf": text, "oneOf": number})

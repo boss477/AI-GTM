@@ -252,3 +252,9 @@ def test_impossible_dates_and_empty_lists_are_not_evidence():
     assert make_fields({"technology": []}, "x", 1.0, "2026-01-01") == {}
     with pytest.raises(ValidationError):
         make_fields({"industry": "x"}, "x", 1.0, "2026-02-31")
+
+
+@pytest.mark.parametrize("name", ["clay_webhook_token", "model_api_key"])
+def test_every_credential_is_part_of_the_service_fingerprint(tmp_path, name):
+    first = Queue(tmp_path / "db")
+    assert first._services() != Queue(tmp_path / "db", Settings(**{name: "other"}))._services()

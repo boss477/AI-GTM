@@ -23,7 +23,7 @@ from gtm.schemas import (
 
 DAYS = (0, 4, 9)
 MAX_BODY = 5000  # the limit of a message
-EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+EMAIL = re.compile(r"[^\s@<>]+@[^\s@<>]+")
 LINK = re.compile(r"https?:|www\.|[\w.]+@[\w.]+", re.I)
 # Ordinary words that may open a sentence. Any other capitalized opener must be in the evidence.
 OPENERS = frozenset(
@@ -62,8 +62,10 @@ def evidence_for(lead: EnrichedLead, field: str, quote: str) -> Evidence:
 def approved_copy(lead: EnrichedLead, offer: Offer) -> dict[str, str]:
     contact = lead.fields.get("contact_name")
     first_name = contact.value.split()[0] if contact else "there"
+    if len(first_name) > 40:  # not a real name; also keeps every template within MAX_BODY
+        first_name = "there"
     copy: dict[str, str] = offer.model_dump()
-    copy["greeting"] = copy["greeting"].replace("{first_name}", first_name)
+    copy["greeting"] = copy["greeting"].replace("{first_name}", first_name, 1)
     return copy
 
 

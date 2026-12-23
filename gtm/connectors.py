@@ -149,9 +149,10 @@ def replies(response: Response) -> list[dict[str, Any]]:
 def accepts_text(rule: Any) -> bool:
     if not isinstance(rule, dict):
         return False
-    options = rule.get("anyOf") or rule.get("oneOf")
-    if isinstance(options, list):
-        return any(accepts_text(option) for option in options)
+    for name in ("anyOf", "oneOf"):
+        options = rule.get(name)
+        if isinstance(options, list) and not any(accepts_text(option) for option in options):
+            return False
     kind = rule.get("type", "string")
     return "string" in kind if isinstance(kind, list) else kind == "string"
 

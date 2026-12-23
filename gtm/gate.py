@@ -340,7 +340,14 @@ class Queue:
     def _services(self) -> str:
         """Fingerprint of the outside accounts that would receive lead data."""
         s = self.settings
-        parts = [s.clay_webhook_url, s.hunter_api_key, s.model_base_url, s.model_id]
+        parts = [
+            s.clay_webhook_url,
+            s.clay_webhook_token,
+            s.hunter_api_key,
+            s.model_base_url,
+            s.model_id,
+            s.model_api_key,
+        ]
         return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:12]
 
     def _drafter(self) -> str:
@@ -413,6 +420,8 @@ class Queue:
         """Turn one draft from an executed outreach plan into a message to approve."""
         if connector not in self.settings.connectors:
             raise GateError(f"The {connector} connector is not enabled")
+        if connector == "hubspot" and step != 0:
+            raise GateError("Add a contact from the first step only")
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             row = self._plan(db, plan_id)

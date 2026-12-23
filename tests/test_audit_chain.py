@@ -76,3 +76,9 @@ def test_verify_reports_an_unreadable_file(tmp_path, monkeypatch, capsys, conten
     (tmp_path / "queue.sqlite3").write_bytes(content)
     assert main(["verify"]) == 2
     assert "Cannot verify" in capsys.readouterr().out
+
+
+def test_verify_reports_malformed_audit_values(database, capsys):
+    tamper(database, "UPDATE audit SET detail=x'00ff' WHERE id=2")
+    assert main(["verify"]) == 2
+    assert "Cannot verify" in capsys.readouterr().out

@@ -11,7 +11,7 @@ from gtm.enrichment import build_providers, waterfall
 from gtm.gate import GateError, NotFound, Queue
 from gtm.http import Response
 from gtm.icp import employee_count, rank
-from gtm.outreach import UnsupportedClaim, check_step, draft, template_steps
+from gtm.outreach import UnsupportedClaim, check_step, draft, redact, template_steps
 from gtm.schemas import DraftStep, EnrichedLead, IcpConfig, Market, Offer, Sentence
 from gtm.teardown import teardown
 
@@ -407,3 +407,30 @@ def test_configuration_files_are_checked():
     market["competitors"][1]["name"] = market["competitors"][0]["name"]
     with pytest.raises(ValueError, match="different"):
         Market.model_validate(market)
+
+
+def test_largest_template_still_fits_a_message(leads):
+    filler = leads[0].fields["news"]
+    fields = {
+        "contact_name": filler.model_copy(update={"value": "y" * 1000}),
+        "news": filler.model_copy(update={"value": "n" * 1000}),
+        "description": filler.model_copy(update={"value": "d" * 1000}),
+    }
+    lead = EnrichedLead(company="c" * 200, email="a@b.example", signal="s" * 2000, fields=fields)
+    longest = {name: "x" * 300 for name in OFFER.model_dump()}
+    longest["greeting"] = "{first_name}" + "x" * 288
+    result = draft(lead, Offer.model_validate(longest), None)
+    assert max(len(step["body"]) for step in result["steps"]) <= 5000
+    assert result["steps"][0]["body"].startswith("there")
+
+
+def test_unknown_support_is_listed_even_when_names_match():
+    market = evals.fixture("market")
+    market["competitors"][1]["name"] = market["product"]
+    market["ours"].pop("CRM sync")
+    unknown = teardown(Market.model_validate(market))["unknown"]
+    assert unknown == [f"{market['product']}: CRM sync"] * 2
+
+
+def test_undotted_addresses_are_redacted():
+    assert redact({"a": ["ask ceo@localhost now"]}) == {"a": ["ask [address removed] now"]}
