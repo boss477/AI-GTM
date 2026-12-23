@@ -48,7 +48,7 @@ def make_fields(found: dict[str, Any], source: str, confidence: float, observed:
             observed_at=observed,
         )
         for name in FIELD_NAMES
-        if found.get(name) is not None and str(found[name]).strip()
+        if found.get(name) not in (None, []) and str(found[name]).strip()
     }
 
 
@@ -164,7 +164,7 @@ def waterfall(
             spent += provider.cost_usd  # providers may charge for misses and errors
             try:
                 found, status = provider.lookup(lead)
-            except (Rejected, OSError, ValueError, AttributeError) as exc:
+            except (Rejected, OSError, ValueError, AttributeError, TypeError) as exc:
                 # One bad provider must not lose what the others found.
                 found, status = {}, f"error {type(exc).__name__}"
             for name, value in found.items():

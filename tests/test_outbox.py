@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from gtm.config import Settings
 from gtm.dispatch import Rejected
-from gtm.gate import STALE_DISPATCH_SECONDS, GateError, Queue
+from gtm.gate import STALE_DISPATCH_SECONDS, GateError, Queue, effect_key
 from gtm.schemas import Message
 
 LIVE = Settings(send_mode="live", recipient_allowlist=("@northstar.example",))
@@ -187,14 +187,17 @@ def test_approval_is_bound_to_the_exact_input(tmp_path, change):
 
 
 def test_kill_switch_stops_sends_but_keeps_the_approval(tmp_path):
-    queue = Queue(tmp_path / "db")
+    provider = Provider()
+    queue = Queue(tmp_path / "db", LIVE, provider)
     plan_id = approved(queue)
     queue.set_paused(True)
     with pytest.raises(GateError, match="Kill switch"):
         queue.transition(plan_id, "execute")
     assert plan(queue, plan_id)["status"] == "approved"
+    assert provider.sent == []
     queue.set_paused(False)
     queue.transition(plan_id, "execute")
+    assert len(provider.sent) == 1
     environment = Queue(tmp_path / "db", Settings(paused=True))
     environment.set_paused(False)  # the dashboard cannot override the environment
     with pytest.raises(GateError, match="Kill switch"):
@@ -284,7 +287,13 @@ def test_settings_from_environment():
             "GTM_APPROVAL_TTL_MINUTES": "9",
         }
     )
-    assert settings == Settings("live", True, 3, ("a@b.example", "@c.example"), 9)
+    assert settings == Settings(
+        send_mode="live",
+        paused=True,
+        daily_send_cap=3,
+        recipient_allowlist=("a@b.example", "@c.example"),
+        approval_ttl_minutes=9,
+    )
     for bad in ({"GTM_SEND_MODE": "yes"}, {"GTM_DAILY_SEND_CAP": "-1"}):
         with pytest.raises(ValueError):
             Settings.from_env(bad)
@@ -309,3 +318,58 @@ def test_database_from_version_0_2_is_upgraded(tmp_path):
     # An approval from before digests existed does not count.
     with pytest.raises(GateError, match="not bound"):
         queue.transition(1, "execute")
+
+
+def test_worker_that_wakes_after_settlement_sends_nothing(tmp_path, monkeypatch):
+    clock, provider = Clock(), Provider()
+    queue = Queue(tmp_path / "db", LIVE, provider, clock)
+    plan_id = approved(queue)
+    claim = queue._claim
+
+    def slow_claim(number):  # the worker is suspended between saving the intent and sending
+        clock.time += STALE_DISPATCH_SECONDS + 1
+        queue.recover()
+        queue.resolve(plan_id, False)
+        return claim(number)
+
+    monkeypatch.setattr(queue, "_claim", slow_claim)
+    with pytest.raises(GateError, match="nothing was sent"):
+        queue.transition(plan_id, "execute")
+    assert provider.sent == []
+
+
+def test_crashed_dry_run_is_failed_not_unknown(tmp_path, monkeypatch):
+    clock = Clock()
+    queue = Queue(tmp_path / "db", now=clock)
+    plan_id = approved(queue)
+    monkeypatch.setattr(queue, "_execute_outbox", lambda *args: None)
+    queue.transition(plan_id, "execute")
+    clock.time += STALE_DISPATCH_SECONDS + 1
+    queue.recover()
+    assert plan(queue, plan_id)["status"] == "failed"
+
+
+def test_address_case_does_not_hide_a_duplicate():
+    message = dict.fromkeys(("connector", "tool", "account", "mode", "subject", "body"), "x")
+    keys = {
+        effect_key("message", {**message, "recipient": r}) for r in ("a@b.example", "A@B.example")
+    }
+    assert len(keys) == 1
+
+
+@pytest.mark.parametrize("value,paused", [("off", False), (" False ", False), ("yes", True)])
+def test_kill_switch_words(value, paused):
+    assert Settings.from_env({"GTM_KILL_SWITCH": value}).paused is paused
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"GTM_ENRICHMENT_BUDGET_USD": "nan"},
+        {"GTM_LOOKUP_COST_USD": "-1"},
+        {"GTM_MODEL_BASE_URL": "https://m.example"},
+    ],
+)
+def test_unsafe_settings_stop_startup(env):
+    with pytest.raises(ValueError):
+        Settings.from_env(env)

@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed after review
+
+- A dispatch that was already recovered or settled can no longer send.
+- Approvals of enrichment and drafting are tied to the exact services that receive lead data. Plans
+  approved before this change must be proposed again.
+- Letter case in an address no longer hides a duplicate live message.
+- Tool input types are checked before each Composio call, and a malformed schema fails safely.
+- Stricter settings, dates, offers, profiles and market files, with clear command-line errors.
+- `Settings` now takes keyword arguments only.
+
 ### Added: connectors
 
 - Gmail, Slack and HubSpot through Composio MCP, dry-run by default and behind the same approval.
@@ -17,7 +27,7 @@ All notable changes to this project are documented here. The format follows
 ### Added: scoring, drafts, teardown and evals
 
 - ICP scoring with a reason for every point, and a lead ranking on the dashboard.
-- Three-step outreach drafts in which every claim quotes saved evidence, with optional model drafts.
+- Three-step outreach drafts built from approved copy and quotes of saved evidence, with optional model drafts.
 - Edit a message and see the change; an edit is a new plan that needs its own approval.
 - Outcomes by signal type. Unsubscribes and bounces suppress the address.
 - Competitor teardown with Markdown export.
@@ -26,7 +36,7 @@ All notable changes to this project are documented here. The format follows
 ### Added: enrichment and prompt-injection defense
 
 - Waterfall enrichment with per-field source, date and confidence, a budget, and Hunter and Clay
-  providers. Offline fixtures remain the default. `python -m gtm import-clay` imports a Clay table.
+  providers. Offline fixtures remain the default. `python -m gtm import-clay FILE` proposes a Clay table for approval.
 - Untrusted text is normalized, scanned and blocked before use, with an adversarial corpus, a
   threat model in `SECURITY.md` and a **Try to hack it** demo.
 - Optional OpenAI-compatible model check. `GTM_LEADS_FILE` loads your own leads.

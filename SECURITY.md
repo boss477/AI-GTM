@@ -22,7 +22,8 @@ by comparing against a head hash you saved elsewhere (`--head`).
 
 Messages are dry-run unless `GTM_SEND_MODE=live`. Live sends also need an allowlisted recipient that
 is not suppressed, room under the daily cap, and the kill switch off, all checked when the plan is
-executed. An approval is also tied to one connected account. Only three fixed Composio tools can be
+executed. An approval is also tied to one Composio session URL and account label; it cannot detect a
+different mailbox being connected to that same session. Only three fixed Composio tools can be
 called, and the API key is only sent to `composio.dev`. The intent is committed before sending. An uncertain result is never retried.
 
 ## Threat model: untrusted text
@@ -42,7 +43,7 @@ data, trigger a tool, or get something approved.
 
 **Detection, as a second layer**
 
-- Unicode is normalized, and invisible or direction-changing characters are removed and flagged.
+- Unicode is normalized, and common invisible or direction-changing characters are removed and flagged.
 - Pattern rules look for instruction overrides, role spoofing, exfiltration, tool coercion, approval
   bypass and score manipulation. They also check lookalike letters, spaced letters, base64, hex,
   rot13, percent and HTML escapes, and attacks split across fields.
@@ -54,8 +55,8 @@ data, trigger a tool, or get something approved.
   [docs/EVALS.md](docs/EVALS.md) lists examples that get through today.
 - They sometimes block ordinary copy. There is no override; correct the source text and propose again.
 - The corpus was written by this project, so its results are not an independent benchmark.
-- Draft checks prove that quotes, numbers and names come from saved evidence. They cannot judge a
-  model's other words, so model drafts are flagged. Read them before approving.
+- Draft checks compare quotes, numbers and capitalized words with saved evidence. They are
+  heuristics and cannot judge a model's other words, so model drafts are flagged. Read them before approving.
 
 ## Reporting
 

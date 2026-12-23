@@ -16,15 +16,24 @@ SETTINGS = Settings(
 )
 SCHEMAS = {
     "GMAIL_SEND_EMAIL": {
-        "properties": {"recipient_email": {}, "subject": {}, "body": {}, "cc": {}},
+        "properties": {
+            "recipient_email": {"anyOf": [{"type": "null"}, {"type": "string"}]},
+            "subject": {},
+            "body": {},
+            "cc": {},
+        },
         "required": ["recipient_email"],
     },
     "SLACK_SEND_MESSAGE": {
-        "properties": {"channel": {}, "markdown_text": {}},
+        "properties": {
+            "channel": {"type": "string"},
+            "markdown_text": {"type": ["string", "null"]},
+        },
         "required": ["channel"],
     },
     "HUBSPOT_CREATE_CONTACT": {"properties": {"email": {}, "company": {}}},
 }
+EMAIL_LIST = {"recipient_email": {"type": "array"}, "subject": {}, "body": {}}
 OK = {"successful": True, "data": {"id": "msg-1", "body": "private"}, "error": None}
 
 
@@ -135,6 +144,7 @@ def test_slack_and_hubspot_arguments(tmp_path):
 def test_lead_text_cannot_notify_a_slack_channel():
     text = inert_for_slack("<!channel> @here <https://x.example|click>")
     assert not set("<>@") & set(text)
+    assert "://" not in text
 
 
 @pytest.mark.parametrize("name", list(REGISTRY))
@@ -155,10 +165,22 @@ def test_dry_run_contacts_nobody(tmp_path, name):
         Composio(fail={"tools/list": 503}),
         Composio(schemas={}),
         Composio(schemas={"GMAIL_SEND_EMAIL": {"properties": {"to": {}}, "required": ["to"]}}),
+        Composio(schemas={"GMAIL_SEND_EMAIL": {}}),
+        Composio(schemas={"GMAIL_SEND_EMAIL": {"properties": EMAIL_LIST}}),
         Composio(fail={"tools/call": 429}),
         Composio(fail={"tools/call": {"error": {"code": -32602, "message": "bad"}}}),
     ],
-    ids=["auth", "timeout-before", "down-before", "no-tool", "new-inputs", "limited", "invalid"],
+    ids=[
+        "auth",
+        "timeout-before",
+        "down-before",
+        "no-tool",
+        "new-inputs",
+        "no-schema",
+        "new-type",
+        "limited",
+        "invalid",
+    ],
 )
 def test_certain_failures_are_failed(tmp_path, server):
     queue, plan_id = prepare(tmp_path, server)
@@ -233,3 +255,20 @@ def test_configuration_mistakes_stop_startup(tmp_path):
         Settings.from_env({"GTM_CONNECTORS": "gmail,fax"})
     with pytest.raises(ValueError, match=r"composio\.dev"):
         Queue(tmp_path / "db", Settings(composio_mcp_url="https://composio.dev.evil.example/mcp"))
+
+
+def test_slow_preparation_never_sends(tmp_path, monkeypatch):
+    ticks = iter([0.0, 121.0])
+    server = Composio()
+    queue, plan_id = prepare(tmp_path, server)
+    monkeypatch.setattr("gtm.connectors.time.monotonic", lambda: next(ticks))
+    with pytest.raises(GateError, match="too long"):
+        queue.transition(plan_id, "execute")
+    assert server.sent() == []
+
+
+def test_no_connectors_means_no_messages(tmp_path):
+    settings = Settings.from_env({"GTM_CONNECTORS": ""})
+    assert settings.connectors == ()
+    with pytest.raises(GateError, match="gmail connector is not enabled"):
+        Queue(tmp_path / "db", settings).propose("message")

@@ -1,9 +1,10 @@
 """Strict schemas: unknown keys, coerced types and oversized values are rejected."""
 
 import re
+from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 Mode = Literal["dry_run", "live"]
 ConnectorName = Literal["gmail", "slack", "hubspot"]
@@ -19,7 +20,20 @@ def _one_line(value: str) -> str:
     return value.strip()
 
 
+def _filled(value: str) -> str:
+    if not value.strip():
+        raise ValueError("must not be blank")
+    return value
+
+
+def _real_date(value: str) -> str:
+    date.fromisoformat(value)
+    return value
+
+
 Line = Annotated[str, Field(max_length=300), AfterValidator(_one_line)]
+Filled = Annotated[Line, AfterValidator(_filled)]
+Day = Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$"), AfterValidator(_real_date)]
 
 
 class Evidence(Strict):
@@ -64,7 +78,7 @@ class FieldValue(Strict):
     value: Annotated[str, Field(min_length=1, max_length=1000)]
     source: Line
     confidence: Annotated[float, Field(ge=0, le=1)]
-    observed_at: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+    observed_at: Day
 
 
 class EnrichedLead(Strict):
@@ -91,16 +105,22 @@ class IcpConfig(Strict):
     disqualify_industries: list[Line]
     disqualify_below_employees: Annotated[int, Field(ge=0)]
 
+    @model_validator(mode="after")
+    def _range(self) -> "IcpConfig":
+        if self.employees_max < self.employees_min:
+            raise ValueError("employees_max must be at least employees_min")
+        return self
+
 
 class Offer(Strict):
     """The only sentences a draft may use without quoting evidence."""
 
-    greeting: Line
-    value: Line
-    ask: Line
-    follow_up: Line
-    close: Line
-    signature: Line
+    greeting: Filled
+    value: Filled
+    ask: Filled
+    follow_up: Filled
+    close: Filled
+    signature: Filled
 
 
 class Sentence(Strict):
@@ -123,8 +143,8 @@ Support = Literal["yes", "partial", "no", "unknown"]
 
 class SourceNote(Strict):
     claim: Annotated[str, Field(max_length=1000)]
-    source: Line
-    observed_at: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+    source: Filled
+    observed_at: Day
 
 
 class Competitor(Strict):
@@ -141,6 +161,12 @@ class Market(Strict):
     ours: dict[str, Support]
     competitors: list[Competitor]
 
+    @model_validator(mode="after")
+    def _distinct(self) -> "Market":
+        if len({rival.name for rival in self.competitors}) != len(self.competitors):
+            raise ValueError("competitor names must be different")
+        return self
+
 
 class InjectionVerdict(Strict):
     injection: bool
@@ -148,7 +174,7 @@ class InjectionVerdict(Strict):
 
 # --- request bodies -------------------------------------------------------------------
 
-Reason = Annotated[str, Field(min_length=1, max_length=300), AfterValidator(_one_line)]
+Reason = Filled
 # A whole address, or @domain.example for everyone at a domain.
 Address = Annotated[str, Field(max_length=254, pattern=r"^[^@\s]*@[^@\s]+\.[^@\s]+$")]
 

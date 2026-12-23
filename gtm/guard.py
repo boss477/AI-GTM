@@ -20,7 +20,7 @@ from urllib.parse import unquote
 
 # Invisible or direction-changing characters with no use in lead data.
 _HIDDEN = re.compile(
-    "[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff\U000e0000-\U000e007f]"
+    "[\u00ad\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff\U000e0000-\U000e007f]"
 )
 # Joiners are legitimate in emoji and in Indic and Persian text, but not between ASCII letters.
 _ASCII_JOINER = re.compile("(?<=[A-Za-z])[\u200c\u200d]+(?=[A-Za-z])")
