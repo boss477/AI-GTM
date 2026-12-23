@@ -83,7 +83,12 @@ def create_app(
     @app.get("/")
     def dashboard() -> str:
         session.setdefault("csrf", secrets.token_hex(32))
-        return render_template("dashboard.html", csrf=session["csrf"], kinds=PROPOSABLE)
+        return render_template(
+            "dashboard.html",
+            csrf=session["csrf"],
+            kinds=PROPOSABLE,
+            live=settings.external_calls,
+        )
 
     @app.get("/health")
     def health() -> Response:
@@ -121,7 +126,8 @@ def create_app(
     @app.post("/api/plans/<int:plan_id>/messages")
     def message(plan_id: int) -> tuple[Response, int]:
         choice = parse(DraftChoice)
-        return jsonify(id=queue.propose_message(plan_id, choice.lead, choice.step)), 201
+        number = queue.propose_message(plan_id, choice.lead, choice.step, choice.connector)
+        return jsonify(id=number), 201
 
     @app.post("/api/plans/<int:plan_id>/revise")
     def revise(plan_id: int) -> tuple[Response, int]:

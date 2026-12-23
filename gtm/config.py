@@ -16,6 +16,11 @@ class Settings:
     daily_send_cap: int = 20
     recipient_allowlist: tuple[str, ...] = ()
     approval_ttl_minutes: int = 24 * 60
+    connectors: tuple[str, ...] = ("gmail", "slack", "hubspot")
+    slack_channel: str = "#gtm"
+    composio_api_key: str = field(default="", repr=False)
+    composio_mcp_url: str = field(default="", repr=False)
+    composio_account: str = "composio"
     leads_file: str = ""
     icp_file: str = ""
     offer_file: str = ""
@@ -35,6 +40,8 @@ class Settings:
             raise ValueError("GTM_SEND_MODE must be dry_run or live")
         if self.daily_send_cap < 0 or self.approval_ttl_minutes < 1:
             raise ValueError("Send cap must be >= 0 and approval lifetime >= 1 minute")
+        if unknown := set(self.connectors) - {"gmail", "slack", "hubspot"}:
+            raise ValueError(f"Unknown connectors: {', '.join(sorted(unknown))}")
 
     @property
     def external_calls(self) -> bool:
@@ -49,6 +56,11 @@ class Settings:
             daily_send_cap=int(env.get("GTM_DAILY_SEND_CAP") or 20),
             recipient_allowlist=_names(env.get("GTM_RECIPIENT_ALLOWLIST", "")),
             approval_ttl_minutes=int(env.get("GTM_APPROVAL_TTL_MINUTES") or 24 * 60),
+            connectors=_names(env.get("GTM_CONNECTORS") or "gmail,slack,hubspot"),
+            slack_channel=env.get("GTM_SLACK_CHANNEL") or "#gtm",
+            composio_api_key=env.get("COMPOSIO_API_KEY", ""),
+            composio_mcp_url=env.get("COMPOSIO_MCP_URL", ""),
+            composio_account=env.get("COMPOSIO_ACCOUNT") or "composio",
             leads_file=env.get("GTM_LEADS_FILE", ""),
             icp_file=env.get("GTM_ICP_FILE", ""),
             offer_file=env.get("GTM_OFFER_FILE", ""),

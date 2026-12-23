@@ -3,6 +3,27 @@ services:
     build: .
     ports:
       - "127.0.0.1:5000:5000"
+    # Passed through only when set in your shell. With none set, the demo stays offline.
+    environment:
+      - GTM_SEND_MODE
+      - GTM_RECIPIENT_ALLOWLIST
+      - GTM_DAILY_SEND_CAP
+      - GTM_KILL_SWITCH
+      - GTM_APPROVAL_TTL_MINUTES
+      - GTM_CONNECTORS
+      - GTM_SLACK_CHANNEL
+      - COMPOSIO_API_KEY
+      - COMPOSIO_MCP_URL
+      - COMPOSIO_ACCOUNT
+      - GTM_ENRICHMENT_PROVIDERS
+      - GTM_ENRICHMENT_BUDGET_USD
+      - GTM_LOOKUP_COST_USD
+      - HUNTER_API_KEY
+      - CLAY_WEBHOOK_URL
+      - CLAY_WEBHOOK_TOKEN
+      - GTM_MODEL_BASE_URL
+      - GTM_MODEL_ID
+      - GTM_MODEL_API_KEY
     volumes:
       - demo-data:/data
     restart: unless-stopped

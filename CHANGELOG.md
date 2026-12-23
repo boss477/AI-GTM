@@ -5,6 +5,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added: connectors
+
+- Gmail, Slack and HubSpot through Composio MCP, dry-run by default and behind the same approval.
+- The tool's live schema is checked before each send, and approvals are tied to one account.
+
+### Changed
+
+- License metadata, badge and project page now match `LICENSE` (MIT + No Claude). They still said MIT.
+
 ### Added: scoring, drafts, teardown and evals
 
 - ICP scoring with a reason for every point, and a lead ranking on the dashboard.

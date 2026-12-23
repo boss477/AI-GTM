@@ -16,7 +16,7 @@ async function post(url, body) {
   return result;
 }
 
-function actions(p) {
+function actions(p, state) {
   if (p.status === 'outcome_unknown') return `<p class="waiting">The provider never confirmed this message. Check its sent folder, then settle it. It is never retried automatically.</p>
     <div class="actions"><button data-id="${p.id}" data-settle="1">It was delivered</button><button data-id="${p.id}" data-settle="0">It was not</button></div>`;
   if (p.status === 'blocked_injection') return `<div class="alarm"><b>Stopped before any agent read it.</b><ul>${JSON.parse(p.payload).blocked.map(b => `<li>${escapeHTML(b.company)}: ${escapeHTML(b.reason)}</li>`).join('')}</ul></div>`;
@@ -24,7 +24,7 @@ function actions(p) {
   const decided = p.expires_at !== null; // an approval was recorded
   return `<div class="actions"><button data-id="${p.id}" data-action="approve" ${p.status !== 'proposed' ? 'disabled' : ''}>${decided ? '✓ Approved' : 'Approve plan'}</button>
     <button class="execute" data-id="${p.id}" data-action="execute" ${p.status !== 'approved' ? 'disabled' : ''}>${p.status === 'executed' ? '✓ Executed' : p.kind === 'message' ? 'Execute' : 'Execute locally'}</button>
-    ${open && p.kind === 'message' ? `<button data-edit="${p.id}">Edit</button>` : ''}
+    ${open && p.kind === 'message' && state.connectors.find(c => c.name === JSON.parse(p.payload).connector).editable ? `<button data-edit="${p.id}">Edit</button>` : ''}
     ${open ? `<button class="reject" data-id="${p.id}" data-reject="1">Reject</button>` : ''}</div>`;
 }
 
@@ -52,11 +52,11 @@ function message(p, state) {
     <form class="edit" data-revise="${p.id}" hidden><label>Subject <input name="subject" required maxlength="300" value="${escapeHTML(m.subject)}"></label><label>Message <textarea name="body" required maxlength="5000" rows="10">${escapeHTML(m.body)}</textarea></label><button>Save as a new plan</button></form>${outcome}`;
 }
 
-function drafts(p) {
+function drafts(p, state) {
   const result = p.kind === 'outreach' && p.result ? JSON.parse(p.result) : null;
   if (!result) return '';
   return result.drafts.map((d, lead) => `<details open><summary>${escapeHTML(d.company)} · ${escapeHTML(d.author)}</summary>${d.steps.map((s, step) =>
-    `<div class="letter"><small>DAY ${s.day} · ${s.evidence.length} quoted</small><b>${escapeHTML(s.subject)}</b><button data-id="${p.id}" data-lead="${lead}" data-step="${step}">Prepare message</button></div>`).join('')}</details>`).join('')
+    `<div class="letter"><small>DAY ${s.day} · ${s.evidence.length} quoted</small><b>${escapeHTML(s.subject)}</b>${state.connectors.filter(c => c.enabled).map(c => `<button data-id="${p.id}" data-lead="${lead}" data-step="${step}" data-connector="${escapeHTML(c.name)}" title="${escapeHTML(c.purpose)}">Prepare ${escapeHTML(c.name)}</button>`).join(' ')}</div>`).join('')}</details>`).join('')
     + result.skipped.map(s => `<p class="waiting">Skipped ${escapeHTML(s.company)}: ${escapeHTML(s.reason)}</p>`).join('');
 }
 
@@ -91,8 +91,8 @@ function card(p, state) {
     <h3>${escapeHTML(p.title)}</h3><p class="plan-id">PLAN #${String(p.id).padStart(3, '0')} · INPUT LOCKED · ${escapeHTML(p.digest.slice(0, 12))}</p>
     ${p.kind === 'message' ? message(p, state) : ''}
     <details><summary>Inspect saved input</summary><pre>${pretty(p.payload)}</pre></details>
-    ${actions(p)}
-    ${records(p)}${drafts(p)}${comparison(p)}
+    ${actions(p, state)}
+    ${records(p)}${drafts(p, state)}${comparison(p)}
     ${p.status === 'blocked_injection' ? '' : p.result ? `<details ${['hunter', 'strategist', 'invoice'].includes(p.kind) ? 'open' : ''}><summary>Output</summary><pre>${pretty(p.result)}</pre>${p.kind === 'invoice' ? `<a href="/api/plans/${p.id}/invoice.pdf">Download invoice PDF ↗</a>` : ''}</details>` : '<p class="waiting">No output until you approve and execute.</p>'}
   </article>`;
 }
@@ -107,7 +107,7 @@ async function refresh() {
   $('#completed').textContent = count('executed');
   $('#events').textContent = state.audit.length;
   $('#external').textContent = state.outbox.filter(o => o.mode === 'live' && o.state === 'sent').length;
-  $('#mode').textContent = controls.send_mode === 'live' ? '● LIVE SENDING ENABLED' : '● OFFLINE FIXTURE DEMO';
+  $('#mode').textContent = controls.send_mode === 'live' ? '● LIVE SENDING ENABLED' : '● DRY-RUN';
   $('#plans').innerHTML = state.plans.map(p => card(p, state)).join('');
   $('#ranking').innerHTML = ranking(state.plans);
   $('#learning').innerHTML = state.learning.map(l => `<tr><td>${escapeHTML(l.signal)}</td><td>${l.mode === 'live' ? 'live' : 'dry run'}</td>${['executed', 'replied', 'meeting', 'bounced', 'unsubscribed', 'rejected'].map(k => `<td>${l[k]}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="8">No messages yet. Prepare one from an outreach draft.</td></tr>';
@@ -115,6 +115,7 @@ async function refresh() {
   $('#pause').dataset.pause = controls.paused ? '0' : '1';
   $('#pause').disabled = controls.paused_by_environment;
   $('#limits').textContent = `${controls.paused ? 'Paused' : 'Running'} · ${controls.send_mode.replace('_', '-')} · at most ${controls.daily_send_cap} messages per 24 hours`;
+  $('#connectors').innerHTML = state.connectors.map(c => `<li>${c.enabled ? '●' : '○'} ${escapeHTML(c.name)} <small>${escapeHTML(c.purpose)} · ${escapeHTML(c.tool)}${c.enabled ? '' : ' · off'}</small></li>`).join('');
   $('#suppressions').innerHTML = state.suppressions.map(s => `<li>${escapeHTML(s.address)} <small>${escapeHTML(s.reason)}</small> <button type="button" data-unsuppress="${escapeHTML(s.address)}">Remove</button></li>`).join('');
   const chain = state.audit_chain;
   $('#chain').textContent = chain.valid ? `Hash chain verified · head ${chain.head.slice(0, 12)}` : `HASH CHAIN BROKEN at event ${chain.broken_at}`;
@@ -128,7 +129,7 @@ async function act(button) {
   if (pause) { await post('/api/controls', {paused: pause === '1'}); return pause === '1' ? 'Sending paused.' : 'Sending resumed.'; }
   if (unsuppress) { await post('/api/suppressions/remove', {address: unsuppress}); return 'Address removed from the suppression list.'; }
   if (button.dataset.outcome) { await post(`/api/plans/${id}/outcome`, {outcome: button.dataset.outcome}); return 'Outcome recorded.'; }
-  if (button.dataset.step) { const made = await post(`/api/plans/${id}/messages`, {lead: Number(button.dataset.lead), step: Number(button.dataset.step)}); return `Plan #${made.id} is ready to review. Nothing was sent.`; }
+  if (button.dataset.step) { const made = await post(`/api/plans/${id}/messages`, {lead: Number(button.dataset.lead), step: Number(button.dataset.step), connector: button.dataset.connector}); return `Plan #${made.id} is ready to review. Nothing was sent.`; }
   if (button.dataset.reject) {
     const reason = prompt('Why reject this plan? The reason is saved in the audit trail.');
     if (!reason) return '';

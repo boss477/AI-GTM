@@ -6,7 +6,7 @@ from xml.sax.saxutils import escape
 
 date = subprocess.check_output(["git", "log", "-1", "--format=%cs"], text=True).strip()
 badges = {
-    "license": ("license", "MIT", "#426b27"),
+    "license": ("license", "MIT + No Claude", "#426b27"),
     "python": ("Python", "3.10+", "#3776ab"),
     "docker": ("Docker", "demo", "#14699b"),
     "prs": ("PRs", "welcome", "#426b27"),
