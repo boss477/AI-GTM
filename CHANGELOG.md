@@ -5,6 +5,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- OpenGTM, an open-source, self-hosted alternative to Clay, as an enrichment provider, and
+  `python -m gtm import-opengtm FILE` to propose its finished workbook for approval. Enrichment and
+  outreach plans approved before this change must be proposed again.
+
 ### Fixed after review
 
 - A dispatch that was already recovered or settled can no longer send.

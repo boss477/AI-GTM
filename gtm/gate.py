@@ -53,7 +53,7 @@ KINDS = {
     "invoice": "Generate a synthetic USD 250 invoice PDF",
     "message": "Send one message through the outbox",
     "enrich": "Enrich leads with company and contact data",
-    "clay_import": "Import a finished Clay table",
+    "clay_import": "Import a finished enrichment table",
     "attack": "Try to hack it: a poisoned lead",
     "icp": "Rank leads against the ideal customer profile",
     "outreach": "Draft a three-step sequence for each good fit",
@@ -343,6 +343,9 @@ class Queue:
         parts = [
             s.clay_webhook_url,
             s.clay_webhook_token,
+            s.opengtm_url,
+            s.opengtm_workbook_id,
+            s.opengtm_ingest_token,
             s.hunter_api_key,
             s.model_base_url,
             s.model_id,
@@ -546,12 +549,13 @@ class Queue:
                 entry[name] += 1
         return [table[key] for key in sorted(table)]
 
-    def propose_clay_import(self, rows: list[dict[str, Any]]) -> int:
+    def propose_import(self, rows: list[dict[str, Any]], source: str) -> int:
+        """Plan an import. The stored kind stays "clay_import" so older databases still work."""
         records, blocked = screen(rows)
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             payload = {"records": records} if records else None
-            detail = f"Clay export with {len(records)} usable records"
+            detail = f"{source} export with {len(records)} usable records"
             return self._insert(db, "clay_import", payload, detail, blocked)
 
     def propose(self, kind: str) -> int:

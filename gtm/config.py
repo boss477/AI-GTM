@@ -31,6 +31,9 @@ class Settings:
     lookup_cost_usd: float = 0.05
     clay_webhook_url: str = field(default="", repr=False)
     clay_webhook_token: str = field(default="", repr=False)
+    opengtm_url: str = ""
+    opengtm_workbook_id: str = ""
+    opengtm_ingest_token: str = field(default="", repr=False)
     hunter_api_key: str = field(default="", repr=False)
     model_base_url: str = ""
     model_id: str = ""
@@ -78,6 +81,9 @@ class Settings:
             lookup_cost_usd=float(env.get("GTM_LOOKUP_COST_USD") or 0.05),
             clay_webhook_url=env.get("CLAY_WEBHOOK_URL", ""),
             clay_webhook_token=env.get("CLAY_WEBHOOK_TOKEN", ""),
+            opengtm_url=env.get("OPENGTM_URL", ""),
+            opengtm_workbook_id=env.get("OPENGTM_WORKBOOK_ID", ""),
+            opengtm_ingest_token=env.get("OPENGTM_INGEST_TOKEN", ""),
             hunter_api_key=env.get("HUNTER_API_KEY", ""),
             model_base_url=env.get("GTM_MODEL_BASE_URL", ""),
             model_id=env.get("GTM_MODEL_ID", ""),

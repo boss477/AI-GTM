@@ -1,8 +1,8 @@
 """Waterfall enrichment: ask providers in order and keep provenance for every field.
 
-Clay is asynchronous: its webhook accepts a row and the table fills in later. So the Clay
-provider queues rows, and `python -m gtm import-clay FILE` brings the finished table back as
-a plan that needs approval like any other.
+OpenGTM (open source, self-hosted) and Clay are asynchronous: they accept a row and the table
+fills in later. So those providers queue rows, and `python -m gtm import-opengtm FILE` or
+`import-clay FILE` brings the finished table back as a plan that needs approval like any other.
 """
 
 import csv
@@ -14,7 +14,7 @@ from datetime import date, datetime, timezone
 from importlib.resources import files
 from pathlib import Path
 from typing import Any, Protocol, get_args
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from gtm.agents import Lead
 from gtm.config import Settings
@@ -125,6 +125,39 @@ class ClayProvider:
         return {}, "queued in Clay; import the finished table"
 
 
+class OpenGtmProvider:
+    """Queue a row in a self-hosted OpenGTM workbook (github.com/debpalash/OpenGTM).
+
+    Queueing is free. Any paid lookup is run, priced and capped inside OpenGTM.
+    """
+
+    name = "opengtm"
+    cost_usd = 0.0
+
+    def __init__(self, url: str, workbook_id: str, token: str, transport: Transport) -> None:
+        require_https(url, allow_local_http=True)
+        workbook = quote(workbook_id, safe="")
+        self.url = f"{url.rstrip('/')}/api/v2/workbooks/{workbook}/rows/ingest"
+        self.token, self.transport = token, transport
+
+    def lookup(self, lead: Lead) -> tuple[Fields, str]:
+        # "notes" is a built-in OpenGTM field, so the signal survives the round trip.
+        row = {"company": lead["company"], "email": lead["email"], "notes": lead["signal"]}
+        # OpenGTM matches duplicates by company, which would drop a second contact there.
+        body = json.dumps({"rows": [row], "dedupe": False}, sort_keys=True).encode()
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self.token}",
+            "Idempotency-Key": hashlib.sha256(body).hexdigest(),
+        }
+        response = self.transport("POST", self.url, headers, body)
+        if response.status != 200:
+            return {}, f"error {response.status}"
+        if json.loads(response.body).get("added") != 1:
+            return {}, "error: OpenGTM did not add the row"
+        return {}, "queued in OpenGTM; import the finished workbook"
+
+
 def build_providers(settings: Settings, transport: Transport) -> list[Provider]:
     providers: list[Provider] = []
     for name in settings.enrichment_providers:
@@ -134,6 +167,20 @@ def build_providers(settings: Settings, transport: Transport) -> list[Provider]:
                     settings.clay_webhook_url,
                     settings.clay_webhook_token,
                     settings.lookup_cost_usd,
+                    transport,
+                )
+            )
+        elif (
+            name == "opengtm"
+            and settings.opengtm_url
+            and settings.opengtm_workbook_id
+            and settings.opengtm_ingest_token
+        ):
+            providers.append(
+                OpenGtmProvider(
+                    settings.opengtm_url,
+                    settings.opengtm_workbook_id,
+                    settings.opengtm_ingest_token,
                     transport,
                 )
             )
@@ -201,13 +248,54 @@ def read_leads(path: Path) -> list[Lead]:
     ]
 
 
-def read_clay_export(path: Path) -> list[dict[str, Any]]:
-    """Read an exported Clay table. Extra columns are ignored."""
+# OpenGTM's lead fields and the names used here. Other columns keep their own name.
+OPENGTM_COLUMNS = {
+    "notes": "signal",
+    "website": "domain",
+    "industry_tags": "industry",
+    "company_size": "employees",
+    "contact_person": "contact_name",
+    "technologies": "technology",
+    "recent_news": "news",
+}
+
+
+def opengtm_value(value: Any) -> Any:
+    """Undo the export's formula guard and flatten its JSON lists."""
+    if not isinstance(value, str):
+        return value
+    if value[:1] == "'" and value[1:2] in tuple("=+-@"):
+        value = value[1:]
+    if value.startswith("["):
+        try:
+            items = json.loads(value)
+        except ValueError:
+            return value
+        if all(isinstance(item, (str, int, float)) for item in items):
+            return ", ".join(map(str, items))
+    return value
+
+
+def opengtm_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Translate one exported OpenGTM row. Headers are display names such as "Contact Person"."""
+    renamed: dict[str, Any] = {}
+    for header, value in row.items():
+        name = "_".join(str(header).lower().split())
+        name = OPENGTM_COLUMNS.get(name, name)
+        if not renamed.get(name):  # the first filled column wins
+            renamed[name] = opengtm_value(value)
+    return renamed
+
+
+def read_export(path: Path, source: str) -> list[dict[str, Any]]:
+    """Read a finished Clay or OpenGTM table. Extra columns are ignored."""
     records = []
     for row in read_rows(path):
+        if source == "opengtm":
+            row = opengtm_row(row)
         observed = str(row.get("observed_at") or today())
         date.fromisoformat(observed)
-        fields = make_fields(row, "clay", 0.7, observed)
+        fields = make_fields(row, source, 0.7, observed)
         records.append(
             EnrichedLead(
                 company=row["company"], signal=row["signal"], email=row["email"], fields=fields
