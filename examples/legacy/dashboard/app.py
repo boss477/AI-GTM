@@ -65,7 +65,7 @@ invoice_db = get_supabase_client(
 @app.errorhandler(500)
 @app.errorhandler(Exception)
 def handle_error(e):
-    print(f"Global Error Caught: {e}")
+    app.logger.error("Unhandled error", exc_info=e)
     # Instead of crashing, we gracefully inform the user
     return (
         "<h3>⚠️ Internal Dashboard Error</h3><p>See the server log for details.</p><p><a href='/'>Click here to refresh and try again.</a></p>",
@@ -239,7 +239,7 @@ def search_leads():
                 print(f"Error inserting individual lead: {e}")
         return redirect(url_for("dashboard"))
     except Exception as e:
-        print(f"Error searching leads: {e}")
+        app.logger.exception("Lead search failed")
         return jsonify(
             {"status": "error", "message": "Search failed. See the server log for details."}
         )
@@ -251,8 +251,8 @@ def run_strategist():
         path = os.path.join(os.path.dirname(__file__), "..", "strategist_agent")
         subprocess.run(["python", "workflow.py"], cwd=path)
         return jsonify({"status": "success"})
-    except Exception as e:
-        print(f"Request failed: {e}")
+    except Exception:
+        app.logger.exception("Request failed")
         return jsonify({"status": "error", "message": "Request failed. See the server log."})
 
 
@@ -274,12 +274,12 @@ def create_invoice_route():
         if "Invoice created successfully" in result.stdout:
             return redirect(url_for("dashboard"))
         else:
-            err_msg = f"{result.stdout}\n{result.stderr}".strip()
+            app.logger.error("Invoice creation failed: %s\n%s", result.stdout, result.stderr)
             return jsonify(
-                {"status": "error", "message": err_msg}
+                {"status": "error", "message": "Invoice creation failed. See the server log."}
             )
-    except Exception as e:
-        print(f"Request failed: {e}")
+    except Exception:
+        app.logger.exception("Request failed")
         return jsonify({"status": "error", "message": "Request failed. See the server log."})
 
 

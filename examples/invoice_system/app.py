@@ -52,8 +52,8 @@ def dashboard():
         )
 
         return render_template("dashboard.html", invoices=invoices, alerts=alerts)
-    except Exception as e:
-        print(f"Request failed: {e}")
+    except Exception:
+        app.logger.exception("Dashboard request failed")
         return "Request failed. See the server log for details.", 500
 
 
