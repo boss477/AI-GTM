@@ -10,7 +10,7 @@ WEIGHT = {"no": 2, "partial": 1, "yes": 0, "unknown": 0}
 
 def plain(text: str) -> str:
     """Make third-party text inert inside Markdown."""
-    return re.sub(r"([\\`*_\[\]<>|#!])", r"\\\1", " ".join(text.split()))
+    return re.sub(r"([\\`*_\[\]<>|#!~])", r"\\\1", " ".join(text.split()))
 
 
 def teardown(market: Market) -> dict[str, Any]:
@@ -30,7 +30,8 @@ def teardown(market: Market) -> dict[str, Any]:
         criterion, others = row["criterion"], row["competitors"]
         weak = [name for name, support in others.items() if support in ("no", "partial")]
         strong = [name for name, support in others.items() if support == "yes"]
-        unknown += [f"{name}: {criterion}" for name in others if others[name] == "unknown"]
+        everyone = [(market.product, row["ours"]), *others.items()]
+        unknown += [f"{name}: {criterion}" for name, support in everyone if support == "unknown"]
         if row["ours"] == "yes" and weak:
             strength = sum(WEIGHT[others[name]] for name in weak)
             openings.append({"criterion": criterion, "against": weak, "strength": strength})

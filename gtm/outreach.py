@@ -22,6 +22,15 @@ from gtm.schemas import (
 )
 
 DAYS = (0, 4, 9)
+MAX_BODY = 5000  # the limit of a message
+EMAIL = re.compile(r"[^\s@<>]+@[^\s@<>]+")
+LINK = re.compile(r"https?:|www\.|[\w.]+@[\w.]+", re.I)
+# Ordinary words that may open a sentence. Any other capitalized opener must be in the evidence.
+OPENERS = frozenset(
+    "a after also an and as at congratulations following good great hello hi how i if in it last "
+    "noticed on our read regarding saw since so that the there this to we what when with workspace "
+    "would you your".split()
+)
 INSTRUCTIONS = (
     "Write three short outreach emails to the lead in the data: a first note, a follow-up and a "
     "final note. Build each from sentences. A sentence is either one line of `approved_copy`, "
@@ -53,19 +62,22 @@ def evidence_for(lead: EnrichedLead, field: str, quote: str) -> Evidence:
 def approved_copy(lead: EnrichedLead, offer: Offer) -> dict[str, str]:
     contact = lead.fields.get("contact_name")
     first_name = contact.value.split()[0] if contact else "there"
+    if len(first_name) > 40:  # not a real name; also keeps every template within MAX_BODY
+        first_name = "there"
     copy: dict[str, str] = offer.model_dump()
-    copy["greeting"] = copy["greeting"].replace("{first_name}", first_name)
+    copy["greeting"] = copy["greeting"].replace("{first_name}", first_name, 1)
     return copy
 
 
 def check_wording(text: str, allowed: str) -> None:
     """Numbers, links and capitalized words must appear in the allowed text."""
-    if re.search(r"https?:|www\.|[\w.]+@[\w.]+", text, re.I):
+    if LINK.search(text):
         raise UnsupportedClaim("links and addresses are not allowed")
     known = set(re.findall(r"\w+", allowed))
     words = re.findall(r"\w+", text)
     for position, word in enumerate(words):
-        named = word[0].isupper() and position > 0 and word != "I"
+        opener = position == 0 and word.lower() in OPENERS
+        named = word[0].isupper() and word != "I" and not opener
         if (named or any(c.isdigit() for c in word)) and word not in known:
             raise UnsupportedClaim(f"unsupported detail: {word[:40]}")
 
@@ -89,6 +101,26 @@ def check_step(step: DraftStep, lead: EnrichedLead, offer: Offer) -> list[Eviden
     return evidence
 
 
+def redact(value: Any) -> Any:
+    """Remove email addresses anywhere in the data a model will see."""
+    if isinstance(value, str):
+        return EMAIL.sub("[address removed]", value)
+    if isinstance(value, dict):
+        return {key: redact(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [redact(item) for item in value]
+    return value
+
+
+def quotable(value: str) -> bool:
+    """Links and addresses never go into a draft, so text containing one is left out."""
+    return len(value) >= 3 and not LINK.search(value)
+
+
+def body_of(step: DraftStep) -> str:
+    return "\n\n".join(sentence.text for sentence in step.sentences)
+
+
 def template_steps(lead: EnrichedLead, offer: Offer) -> list[DraftStep]:
     copy = approved_copy(lead, offer)
 
@@ -99,12 +131,12 @@ def template_steps(lead: EnrichedLead, offer: Offer) -> list[DraftStep]:
         return Sentence(text=f'{lead_in} "{value}".', evidence=field, quote=value)
 
     first = []
-    if len(lead.signal) >= 3:
+    if quotable(lead.signal):
         first.append(quoting("signal", lead.signal, f"I saw this about {lead.company}:"))
-    if (news := lead.fields.get("news")) and len(news.value) >= 3:
+    if (news := lead.fields.get("news")) and quotable(news.value):
         first.append(quoting("news", news.value, "I also read this:"))
     second = plain("greeting", "follow_up")
-    if (description := lead.fields.get("description")) and len(description.value) >= 3:
+    if (description := lead.fields.get("description")) and quotable(description.value):
         second.append(quoting("description", description.value, "Your work caught my attention:"))
     return [
         DraftStep(
@@ -131,9 +163,14 @@ def draft(lead: EnrichedLead, offer: Offer, model: ModelClient | None) -> dict[s
             "lead": lead.model_dump(exclude={"email"}),
             "approved_copy": list(approved_copy(lead, offer).values()),
         }
-        candidate = model.ask(INSTRUCTIONS, data, DraftReply).steps
+        candidate = model.ask(INSTRUCTIONS, redact(data), DraftReply).steps
         try:
-            checked = [check_step(step, lead, offer) for step in candidate]
+            found = [check_step(step, lead, offer) for step in candidate]
+            if not found[0]:
+                raise UnsupportedClaim("the first email quotes no evidence")
+            if any(len(body_of(step)) > MAX_BODY for step in candidate):
+                raise UnsupportedClaim("an email is too long")
+            checked = found
             steps, author = candidate, "model"
         except UnsupportedClaim as exc:
             rejected = str(exc)  # fall back to the template, and say why
@@ -147,7 +184,7 @@ def draft(lead: EnrichedLead, offer: Offer, model: ModelClient | None) -> dict[s
             {
                 "day": day,
                 "subject": step.subject,
-                "body": "\n\n".join(sentence.text for sentence in step.sentences),
+                "body": body_of(step),
                 "evidence": [item.model_dump() for item in evidence],
             }
             for day, step, evidence in zip(DAYS, steps, checked, strict=True)

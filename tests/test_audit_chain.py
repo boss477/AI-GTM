@@ -63,7 +63,22 @@ def test_verify_without_a_database(tmp_path, monkeypatch):
 
 def test_default_command_serves_locally(tmp_path, monkeypatch):
     calls = []
+    monkeypatch.delenv("GTM_HOST", raising=False)
     monkeypatch.setenv("GTM_DATA_DIR", str(tmp_path))
     monkeypatch.setattr("gtm.__main__.serve", lambda app, **options: calls.append(options))
     assert main([]) == 0
     assert calls[0]["host"] == "127.0.0.1"
+
+
+@pytest.mark.parametrize("content", [b"not a database, just some text", b""])
+def test_verify_reports_an_unreadable_file(tmp_path, monkeypatch, capsys, content):
+    monkeypatch.setenv("GTM_DATA_DIR", str(tmp_path))
+    (tmp_path / "queue.sqlite3").write_bytes(content)
+    assert main(["verify"]) == 2
+    assert "Cannot verify" in capsys.readouterr().out
+
+
+def test_verify_reports_malformed_audit_values(database, capsys):
+    tamper(database, "UPDATE audit SET detail=x'00ff' WHERE id=2")
+    assert main(["verify"]) == 2
+    assert "Cannot verify" in capsys.readouterr().out

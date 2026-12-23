@@ -1,5 +1,6 @@
 """Process-environment settings. Everything defaults to offline and dry-run."""
 
+import math
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -9,7 +10,7 @@ def _names(value: str) -> tuple[str, ...]:
     return tuple(part.strip().lower() for part in value.split(",") if part.strip())
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Settings:
     send_mode: str = "dry_run"
     paused: bool = False
@@ -40,6 +41,11 @@ class Settings:
             raise ValueError("GTM_SEND_MODE must be dry_run or live")
         if self.daily_send_cap < 0 or self.approval_ttl_minutes < 1:
             raise ValueError("Send cap must be >= 0 and approval lifetime >= 1 minute")
+        for amount in (self.enrichment_budget_usd, self.lookup_cost_usd):
+            if not math.isfinite(amount) or amount < 0:
+                raise ValueError("Enrichment budget and lookup cost must be finite and >= 0")
+        if bool(self.model_base_url) != bool(self.model_id):
+            raise ValueError("Set GTM_MODEL_BASE_URL and GTM_MODEL_ID together")
         if unknown := set(self.connectors) - {"gmail", "slack", "hubspot"}:
             raise ValueError(f"Unknown connectors: {', '.join(sorted(unknown))}")
 
@@ -52,11 +58,13 @@ class Settings:
         env = os.environ if env is None else env
         return cls(
             send_mode=env.get("GTM_SEND_MODE") or "dry_run",
-            paused=env.get("GTM_KILL_SWITCH", "") not in ("", "0"),
+            # Anything that is not clearly "off" stops sending.
+            paused=env.get("GTM_KILL_SWITCH", "").strip().lower()
+            not in ("", "0", "false", "off", "no"),
             daily_send_cap=int(env.get("GTM_DAILY_SEND_CAP") or 20),
             recipient_allowlist=_names(env.get("GTM_RECIPIENT_ALLOWLIST", "")),
             approval_ttl_minutes=int(env.get("GTM_APPROVAL_TTL_MINUTES") or 24 * 60),
-            connectors=_names(env.get("GTM_CONNECTORS") or "gmail,slack,hubspot"),
+            connectors=_names(env.get("GTM_CONNECTORS", "gmail,slack,hubspot")),
             slack_channel=env.get("GTM_SLACK_CHANNEL") or "#gtm",
             composio_api_key=env.get("COMPOSIO_API_KEY", ""),
             composio_mcp_url=env.get("COMPOSIO_MCP_URL", ""),

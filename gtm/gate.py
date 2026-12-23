@@ -35,7 +35,6 @@ from gtm.dispatch import Dispatcher, NoLiveConnector, Rejected
 from gtm.enrichment import (
     GOOD_ENOUGH,
     build_providers,
-    read_clay_export,
     read_leads,
     waterfall,
 )
@@ -115,6 +114,7 @@ def effect_key(kind: str, payload: Any) -> str:
     if kind == "message":
         names = ("connector", "tool", "account", "mode", "recipient", "subject", "body")
         payload = [payload[name] for name in names]
+        payload[4] = payload[4].lower()  # the same mailbox however it is written
     return hashlib.sha256(json.dumps([kind, payload]).encode()).hexdigest()
 
 
@@ -283,10 +283,13 @@ class Queue:
             return {
                 "mode": "live" if self.settings.enrichment_providers else "offline",
                 "providers": [provider.name for provider in self.providers],
+                "services": self._services(),
                 "budget_usd": self.settings.enrichment_budget_usd,
                 "leads": leads,
             }, blocked
         if kind == "message":
+            if "gmail" not in self.settings.connectors:
+                raise GateError("The gmail connector is not enabled")
             lead = leads[0]
             return self._message(
                 recipient=lead["email"],
@@ -328,10 +331,24 @@ class Queue:
         return {
             "mode": "live" if self.model else "offline",
             "drafter": self._drafter(),
+            "services": self._services(),
             "icp": icp,
             "offer": offer.model_dump(),
             "records": records,
         }, blocked
+
+    def _services(self) -> str:
+        """Fingerprint of the outside accounts that would receive lead data."""
+        s = self.settings
+        parts = [
+            s.clay_webhook_url,
+            s.clay_webhook_token,
+            s.hunter_api_key,
+            s.model_base_url,
+            s.model_id,
+            s.model_api_key,
+        ]
+        return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:12]
 
     def _drafter(self) -> str:
         return f"model:{self.settings.model_id}" if self.model else "template"
@@ -390,7 +407,11 @@ class Queue:
 
     def _propose(self, db: sqlite3.Connection, kind: str) -> int:
         payload, blocked = self._payload(db, kind)
-        source = "lead file" if self.settings.leads_file and kind != "invoice" else "fixture"
+        source = (
+            "lead file"
+            if self.settings.leads_file and kind not in ("invoice", "attack")
+            else "fixture"
+        )
         return self._insert(db, kind, payload, f"Immutable {source} input snapshot", blocked)
 
     def propose_message(
@@ -399,6 +420,8 @@ class Queue:
         """Turn one draft from an executed outreach plan into a message to approve."""
         if connector not in self.settings.connectors:
             raise GateError(f"The {connector} connector is not enabled")
+        if connector == "hubspot" and step != 0:
+            raise GateError("Add a contact from the first step only")
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             row = self._plan(db, plan_id)
@@ -523,8 +546,8 @@ class Queue:
                 entry[name] += 1
         return [table[key] for key in sorted(table)]
 
-    def propose_clay_import(self, path: Path) -> int:
-        records, blocked = screen(read_clay_export(path))
+    def propose_clay_import(self, rows: list[dict[str, Any]]) -> int:
+        records, blocked = screen(rows)
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             payload = {"records": records} if records else None
@@ -740,6 +763,8 @@ class Queue:
                 return "Enrichment providers changed since approval; propose a new plan"
         if kind == "outreach" and payload["drafter"] != self._drafter():
             return "The drafter changed since approval; propose a new plan"
+        if kind != "message" and payload.get("services") != self._services():
+            return "A connected service changed since approval; propose a new plan"
         if kind != "message":
             people = payload["leads"] if kind == "enrich" else payload["records"]
             if any(matches(person["email"], self._suppressed(db)) for person in people):
@@ -818,22 +843,34 @@ class Queue:
 
     def _execute_outbox(self, plan_id: int, kind: str, payload: Any, key: str) -> None:
         result: Any = None
+        if not self._claim(plan_id):
+            raise GateError("This dispatch was already recovered or settled; nothing was sent")
         try:
             state, result, detail = self._perform(kind, payload, key)
         except Rejected as exc:
             state, detail = "failed", str(exc)
         except Exception as exc:
-            state, detail = self._uncertain(kind), type(exc).__name__
+            state, detail = self._uncertain(kind, payload["mode"]), type(exc).__name__
         self._finish(plan_id, state, result, detail)
         if state == "failed":
             raise GateError(f"Execution failed: {detail}. Propose a new plan to retry")
         if state == "outcome_unknown":
             raise GateError("Outcome unknown. Check the provider, then settle this plan")
 
+    def _claim(self, plan_id: int) -> bool:
+        """Restart the clock just before the call, unless recovery already took the plan."""
+        with closing(self.connect()) as db, db:
+            return bool(
+                db.execute(
+                    "UPDATE outbox SET started_at=? WHERE plan_id=? AND state='dispatching'",
+                    (self.now(), plan_id),
+                ).rowcount
+            )
+
     @staticmethod
-    def _uncertain(kind: str) -> str:
-        """Only a message can have an effect that a repeat would duplicate."""
-        return "outcome_unknown" if kind == "message" else "failed"
+    def _uncertain(kind: str, mode: str) -> str:
+        """Only a live message can have an effect that a repeat would duplicate."""
+        return "outcome_unknown" if (kind, mode) == ("message", "live") else "failed"
 
     def _finish(self, plan_id: int, state: str, result: Any, detail: str) -> None:
         status = state if state in ("failed", "outcome_unknown") else "executed"
@@ -859,12 +896,14 @@ class Queue:
         """Move dispatches abandoned by a crash to a state a person can settle."""
         with closing(self.connect()) as db, db:
             cutoff = self.now() - STALE_DISPATCH_SECONDS
-            query = "SELECT plan_id,kind FROM outbox WHERE state='dispatching' AND started_at<?"
+            query = (
+                "SELECT plan_id,kind,mode FROM outbox WHERE state='dispatching' AND started_at<?"
+            )
             if not db.execute(query, (cutoff,)).fetchone():
                 return
             db.execute("BEGIN IMMEDIATE")
             for row in db.execute(query, (cutoff,)).fetchall():
-                state = self._uncertain(row["kind"])
+                state = self._uncertain(row["kind"], row["mode"])
                 db.execute("UPDATE outbox SET state=? WHERE plan_id=?", (state, row["plan_id"]))
                 db.execute("UPDATE plans SET status=? WHERE id=?", (state, row["plan_id"]))
                 self.log(db, row["plan_id"], state, "No result was recorded for this dispatch")

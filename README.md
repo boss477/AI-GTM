@@ -15,7 +15,7 @@
 
 - **Approval is enforced in code.** One queue guards every agent. An approval covers one exact input,
   expires, and cannot be reused.
-- **Claims have sources.** Each draft quotes saved evidence with its source, date and confidence.
+- **Claims have sources.** Each draft quotes saved evidence with its source and confidence, and its date when known.
 - **Hostile text is expected.** Leads and web data are screened for prompt injection, and models that
   read them have no tools.
 - **Offline by default.** The demo needs no keys and sends nothing. Live services are opt-in.
@@ -134,7 +134,7 @@ flowchart LR
 ```
 
 Sending is **dry-run by default** and never retried automatically. An approval covers one exact
-input (SHA-256) for 24 hours. Changing `GTM_SEND_MODE` never turns a dry-run approval into a send.
+input (SHA-256) for 24 hours by default. Changing `GTM_SEND_MODE` never turns a dry-run approval into a send.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -160,8 +160,10 @@ To send for real:
    ```sh
    curl -s https://backend.composio.dev/api/v3.1/tool_router/session \
      -H "x-api-key: $COMPOSIO_API_KEY" -H "Content-Type: application/json" -d '{
-       "user_id": "me", "toolkits": {"enable": ["gmail"]},
-       "tools": {"gmail": {"enable": ["GMAIL_SEND_EMAIL"]}},
+       "user_id": "me", "toolkits": {"enable": ["gmail", "slack", "hubspot"]},
+       "tools": {"gmail": {"enable": ["GMAIL_SEND_EMAIL"]},
+                 "slack": {"enable": ["SLACK_SEND_MESSAGE"]},
+                 "hubspot": {"enable": ["HUBSPOT_CREATE_CONTACT"]}},
        "manage_connections": {"enable": false}, "workbench": {"enable": false},
        "preload": {"tools": "all"}, "search": {"enable": false},
        "execute": {"enable_multi_execute": false}}'
@@ -172,8 +174,8 @@ To send for real:
 3. Set `GTM_RECIPIENT_ALLOWLIST` to your own address, and add the Slack channel if you use it.
 4. Set `GTM_SEND_MODE=live`, restart, and send yourself one message before widening the list.
 
-The tool's live schema is checked before each send. If it changed, the plan fails and nothing is
-sent. LinkedIn is left out on purpose because automated messaging risks account restrictions.
+Before each send, the tool's input names and types are checked. If they no longer fit, the plan
+fails and nothing is sent. LinkedIn is left out on purpose because automated messaging risks account restrictions.
 `GTM_CONNECTORS` limits which connectors are available.
 
 > The connectors, Hunter, Clay and the model endpoint are tested against stubbed responses, not live
@@ -194,8 +196,9 @@ are offline fixtures. Live lookups send lead data to a third party, so they also
 | `GTM_ENRICHMENT_BUDGET_USD`, `GTM_LOOKUP_COST_USD` | Stop when estimated spend reaches the budget (1.00). Set the cost per lookup (0.05) to match your plan |
 
 Clay fills tables asynchronously: the webhook only queues rows. When the table is finished, export it
-and run `python -m gtm import-clay export.csv`, then approve the import in the dashboard. Column
-names should match the field names, such as `industry`, `employees` and `contact_title`.
+and run `python -m gtm import-clay export.csv`, then approve the import in the dashboard. Keep the
+`company`, `email` and `signal` columns, and name the others after the fields, such as `industry`,
+`employees` and `contact_title`.
 
 ### From lead to message
 
@@ -203,7 +206,8 @@ names should match the field names, such as `industry`, `employees` and `contact
 2. **Rank leads** scores each lead against your ideal customer profile. Every point has a reason,
    missing data earns nothing, and disqualified leads sink to the bottom.
 3. **Draft outreach** writes a three-step sequence for each good fit. A sentence is either copy you
-   approved or a word-for-word quote from saved evidence; invented numbers and names are rejected.
+   approved or a word-for-word quote from saved evidence; unsupported numbers and
+   capitalized names are rejected.
 4. **Prepare message** turns one draft into a plan. You can edit it, which shows what changed and
    needs a fresh approval. Then approve and execute it: a dry run by default.
 5. **Record what happened.** Replies and meetings are counted by signal type, and an unsubscribe or
@@ -213,11 +217,12 @@ names should match the field names, such as `industry`, `employees` and `contact
 
 Copy a file from `gtm/fixtures/`, edit it and point to it with `GTM_ICP_FILE` (weights, industries,
 size, countries), `GTM_OFFER_FILE` (approved sentences) or `GTM_MARKET_FILE` (competitor notes).
+Custom files, including `GTM_LEADS_FILE`, need the Python setup; the container cannot see them.
 If a model endpoint is configured it writes the drafts, under the same evidence rules, and falls
-back to the template when a draft breaks them. The model never sees the recipient's address.
+back to the template when a draft breaks them. Email addresses are removed from what the model sees.
 
 `python -m gtm eval` measures injection detection, strategy grading and draft traceability offline.
-[Current results](docs/EVALS.md) include the cases it gets wrong, and CI fails if they get worse.
+[Current results](docs/EVALS.md) include the cases it gets wrong, and CI fails if they are stale or below their limits.
 
 ### Untrusted text
 

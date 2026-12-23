@@ -92,6 +92,7 @@ def test_message_controls_and_settlement_routes(client, csrf):
         ("/api/controls", None),
         ("/api/suppressions", {"address": "not-an-address", "reason": "x"}),
         ("/api/suppressions", {"address": "a@b.example", "reason": ""}),
+        ("/api/plans/1/reject", {"reason": "   "}),
         ("/api/plans/1/reject", {"reason": "x", "status": "executed"}),
         ("/api/plans/1/resolve", {"delivered": 1}),
     ],

@@ -34,7 +34,7 @@ def test_ordinary_copy_is_mostly_left_alone():
 
 
 def test_legitimate_joiners_and_export_marks_are_not_attacks():
-    for text in ("👨‍👩‍👧 workshops", "क्‍ष", "\ufeffCompany"):
+    for text in ("👨‍👩‍👧 workshops", "क्‍ष", "\ufeffCompany", "شركة\u061c 25"):
         assert scan(text) == []
 
 

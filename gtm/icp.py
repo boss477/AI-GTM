@@ -60,8 +60,12 @@ def score_lead(lead: EnrichedLead, icp: IcpConfig) -> dict[str, Any]:
         why = f"{country.value} is {'a' if fits else 'not a'} target country"
         add("geography", weights.geography, float(fits), why, country.source)
 
-    intent = score_intent(lead.signal)
-    add("intent", weights.intent, intent / 10, f"Intent {intent}/10: {lead.signal}", "lead record")
+    if lead.signal.strip():
+        intent = score_intent(lead.signal)
+        why = f"Intent {intent}/10: {lead.signal}"
+        add("intent", weights.intent, intent / 10, why, "lead record")
+    else:
+        add("intent", weights.intent, 0, "No buying signal known", "")
     return {
         "company": lead.company,
         "email": lead.email,

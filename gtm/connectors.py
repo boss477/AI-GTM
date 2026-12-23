@@ -8,6 +8,7 @@ unknown outcome.
 
 import hashlib
 import json
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -20,6 +21,8 @@ from gtm.schemas import ConnectorName, Message
 
 PROTOCOL = "2025-06-18"
 MAX_TOOL_PAGES = 20
+# Well under the gate's five-minute recovery, so a slow setup cannot send after a person settled it.
+PREPARE_SECONDS = 120
 RECEIPT_KEYS = ("id", "messageId", "message_id", "threadId", "thread_id", "ts", "channel")
 
 
@@ -55,7 +58,7 @@ REGISTRY: dict[ConnectorName, Connector] = {
 
 def inert_for_slack(text: str) -> str:
     """Stop lead text from notifying a channel or forming a link."""
-    return text.replace("<", "‹").replace(">", "›").replace("@", "＠")
+    return text.replace("<", "‹").replace(">", "›").replace("@", "＠").replace("://", ": //")
 
 
 def account(settings: Settings) -> str:
@@ -143,9 +146,24 @@ def replies(response: Response) -> list[dict[str, Any]]:
     return messages
 
 
+def accepts_text(rule: Any) -> bool:
+    if not isinstance(rule, dict):
+        return False
+    for name in ("anyOf", "oneOf"):
+        options = rule.get(name)
+        if isinstance(options, list) and not any(accepts_text(option) for option in options):
+            return False
+    kind = rule.get("type", "string")
+    return "string" in kind if isinstance(kind, list) else kind == "string"
+
+
 def check_arguments(schema: dict[str, Any], arguments: dict[str, str]) -> None:
-    missing = set(schema.get("required", [])) - set(arguments)
-    unknown = set(arguments) - set(schema.get("properties", arguments))
+    properties, required = schema.get("properties"), schema.get("required", [])
+    if not isinstance(properties, dict) or not isinstance(required, list):
+        raise Rejected("The tool's input schema is missing or malformed")
+    missing = {str(name) for name in required} - set(arguments)
+    # Every argument sent is a string, so a tool that now wants another type has changed.
+    unknown = {name for name in arguments if not accepts_text(properties.get(name))}
     if missing or unknown:
         names = ", ".join(sorted(missing | unknown))
         raise Rejected(f"The tool's inputs changed ({names}); update the connector")
@@ -186,14 +204,16 @@ class ComposioDispatcher:
         client = McpClient(
             self.settings.composio_mcp_url, self.settings.composio_api_key, self.transport
         )
+        started = time.monotonic()
         try:
             client.connect()
-            schema = client.tool_schema(connector.tool)
+            check_arguments(client.tool_schema(connector.tool), arguments)
         except Rejected:
             raise
         except Exception as exc:
             # Nothing has been sent yet, so this failure is certain.
             raise Rejected(f"Could not prepare the Composio call ({type(exc).__name__})") from None
-        check_arguments(schema, arguments)
+        if time.monotonic() - started > PREPARE_SECONDS:
+            raise Rejected("Preparing the Composio call took too long")
         result = client.request("tools/call", {"name": connector.tool, "arguments": arguments})
         return {"tool": connector.tool, **receipt(result)}

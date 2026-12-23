@@ -11,7 +11,7 @@ from gtm.enrichment import build_providers, waterfall
 from gtm.gate import GateError, NotFound, Queue
 from gtm.http import Response
 from gtm.icp import employee_count, rank
-from gtm.outreach import UnsupportedClaim, check_step, draft, template_steps
+from gtm.outreach import UnsupportedClaim, check_step, draft, redact, template_steps
 from gtm.schemas import DraftStep, EnrichedLead, IcpConfig, Market, Offer, Sentence
 from gtm.teardown import teardown
 
@@ -114,8 +114,9 @@ def test_template_without_optional_fields(leads):
         (step("With 500 desks, a new office", "signal", "new office"), "500"),
         (step("As Google did, a new office", "signal", "new office"), "Google"),
         (step("new office, see https://x.example", "signal", "new office"), "links"),
-        (step("a new office", "signal", "new office", subject="Save 40 percent"), "40"),
+        (step("a new office", "signal", "new office", subject="We save 40 percent"), "40"),
         (step("I saw a", "signal", "a"), "not in signal"),
+        (step("Google noted a new office", "signal", "new office"), "Google"),
     ],
 )
 def test_unsupported_claims_are_rejected(leads, bad, reason):
@@ -370,3 +371,66 @@ def test_eval_fails_on_regression_or_stale_report(tmp_path, monkeypatch, capsys)
 
 def test_eval_templates_match_the_product(leads):
     assert len(template_steps(leads[0], OFFER)) == 3
+
+
+def test_model_input_has_no_addresses_and_first_email_needs_a_quote(tmp_path, leads):
+    copy = Sentence(text=OFFER.value, evidence=None, quote=None)
+    plain = DraftStep(subject="Hello", sentences=[copy])
+    queue, transport = model_queue(tmp_path, [plain] * 3)
+    lead = leads[0].model_copy(update={"signal": "New office, ask ceo@northstar.example"})
+    result = draft(lead, OFFER, queue.model)
+    assert result["author"] == "template"
+    assert "ceo@" not in result["steps"][0]["body"]  # the template skips it and still works
+    assert "quotes no evidence" in result["model_draft_rejected"]
+    assert "@" not in transport.bodies[0]["messages"][1]["content"]
+
+
+def test_overlong_model_email_falls_back(tmp_path, leads):
+    lead = leads[0].model_copy(update={"signal": "growth " * 250})
+    long = Sentence(text=lead.signal, evidence="signal", quote=lead.signal)
+    steps = [DraftStep(subject="Hello", sentences=[long] * 4)] * 3
+    queue, _ = model_queue(tmp_path, steps)
+    assert "too long" in draft(lead, OFFER, queue.model)["model_draft_rejected"]
+
+
+def test_missing_signal_earns_no_points(leads):
+    entry = rank([leads[0].model_copy(update={"signal": ""})], ICP)[0]
+    assert entry["reasons"][-1]["points"] == 0
+
+
+def test_configuration_files_are_checked():
+    with pytest.raises(ValueError, match="at least"):
+        IcpConfig.model_validate({**ICP.model_dump(), "employees_max": 1})
+    with pytest.raises(ValueError, match="blank"):
+        Offer.model_validate({**OFFER.model_dump(), "ask": " "})
+    market = evals.fixture("market")
+    market["competitors"][1]["name"] = market["competitors"][0]["name"]
+    with pytest.raises(ValueError, match="different"):
+        Market.model_validate(market)
+
+
+def test_largest_template_still_fits_a_message(leads):
+    filler = leads[0].fields["news"]
+    fields = {
+        "contact_name": filler.model_copy(update={"value": "y" * 1000}),
+        "news": filler.model_copy(update={"value": "n" * 1000}),
+        "description": filler.model_copy(update={"value": "d" * 1000}),
+    }
+    lead = EnrichedLead(company="c" * 200, email="a@b.example", signal="s" * 2000, fields=fields)
+    longest = {name: "x" * 300 for name in OFFER.model_dump()}
+    longest["greeting"] = "{first_name}" + "x" * 288
+    result = draft(lead, Offer.model_validate(longest), None)
+    assert max(len(step["body"]) for step in result["steps"]) <= 5000
+    assert result["steps"][0]["body"].startswith("there")
+
+
+def test_unknown_support_is_listed_even_when_names_match():
+    market = evals.fixture("market")
+    market["competitors"][1]["name"] = market["product"]
+    market["ours"].pop("CRM sync")
+    unknown = teardown(Market.model_validate(market))["unknown"]
+    assert unknown == [f"{market['product']}: CRM sync"] * 2
+
+
+def test_undotted_addresses_are_redacted():
+    assert redact({"a": ["ask ceo@localhost now"]}) == {"a": ["ask [address removed] now"]}

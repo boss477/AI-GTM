@@ -103,7 +103,9 @@ def test_provider_failures_are_traced_and_do_not_lose_other_data():
     assert result["records"][0]["fields"]["industry"]["value"] == "Property"
 
 
-@pytest.mark.parametrize("body", [{"data": []}, [], {"data": {"person": "x"}}])
+@pytest.mark.parametrize(
+    "body", [{"data": []}, [], {"data": {"person": "x"}}, {"data": {"company": {"tech": 5}}}]
+)
 def test_unexpected_provider_shapes_do_not_crash(body):
     result = waterfall(fixture_leads()[:1], [HunterProvider("k", 0, Web((200, body)))], 1)
     assert result["records"][0]["fields"] == {}
@@ -221,3 +223,38 @@ def test_bad_exports_are_refused(tmp_path, rows, error):
     path.write_text(json.dumps(rows))
     with pytest.raises(error):
         read_clay_export(path)
+
+
+def test_new_service_account_needs_a_new_approval(tmp_path):
+    web = Web((200, PROFILE))
+    plan_id = Queue(tmp_path / "db", HUNTER, transport=web).propose("enrich")
+    other = Settings(enrichment_providers=("hunter",), hunter_api_key="another-account")
+    queue = Queue(tmp_path / "db", other, transport=web)
+    queue.transition(plan_id, "approve")
+    with pytest.raises(GateError, match="service changed"):
+        queue.transition(plan_id, "execute")
+    assert web.requests == []
+
+
+def test_import_errors_are_readable_and_change_nothing(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("GTM_DATA_DIR", str(tmp_path / "data"))
+    export = tmp_path / "clay.csv"
+    export.write_text("company,signal\nFern,New office\n")
+    assert main(["import-clay", str(export)]) == 2
+    assert "missing column 'email'" in capsys.readouterr().out
+    assert main(["import-clay", str(tmp_path / "absent.csv")]) == 2
+    assert not (tmp_path / "data").exists()
+
+
+def test_impossible_dates_and_empty_lists_are_not_evidence():
+    from gtm.enrichment import make_fields
+
+    assert make_fields({"technology": []}, "x", 1.0, "2026-01-01") == {}
+    with pytest.raises(ValidationError):
+        make_fields({"industry": "x"}, "x", 1.0, "2026-02-31")
+
+
+@pytest.mark.parametrize("name", ["clay_webhook_token", "model_api_key"])
+def test_every_credential_is_part_of_the_service_fingerprint(tmp_path, name):
+    first = Queue(tmp_path / "db")
+    assert first._services() != Queue(tmp_path / "db", Settings(**{name: "other"}))._services()

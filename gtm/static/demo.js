@@ -3,6 +3,12 @@ const $ = selector => document.querySelector(selector);
 const escapeHTML = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pretty = json => escapeHTML(JSON.stringify(JSON.parse(json), null, 2));
 const LABELS = {outcome_unknown: 'outcome unknown', dispatch_intent: 'dispatch intent', execution_started: 'execution started', late_result: 'late result', blocked_injection: 'blocked: possible prompt injection', clay_import: 'clay import', dry_run: 'dry run'};
+const WAITING = {
+  proposed: 'No output until you approve and execute.', approved: 'Approved. Execute it to see the output.',
+  dispatching: 'In progress.', failed: 'Nothing was delivered. Propose a new plan to try again.',
+  expired: 'The approval no longer applies. Propose a new plan.', rejected: 'Rejected. The reason is in the decision trail.',
+  superseded: 'Replaced by an edited plan.'
+};
 const badge = status => `<span class="status ${escapeHTML(status)}">${escapeHTML(LABELS[status] || status)}</span>`;
 
 async function post(url, body) {
@@ -35,7 +41,8 @@ function changes(p, m, plans) {
   const old = JSON.parse(parent.payload);
   const lines = x => [`Subject: ${x.subject}`, ...x.body.split('\n')].filter(Boolean);
   const [before, after] = [lines(old), lines(m)];
-  const mark = (list, other, tag) => list.filter(l => !other.includes(l)).map(l => `<${tag}>${escapeHTML(l)}</${tag}>`).join('');
+  const without = (list, other) => { const left = [...other]; return list.filter(l => { const i = left.indexOf(l); if (i < 0) return true; left.splice(i, 1); return false; }); };
+  const mark = (list, other, tag) => without(list, other).map(l => `<${tag}>${escapeHTML(l)}</${tag}>`).join('');
   return `<div class="diff"><small>CHANGED FROM PLAN #${parent.id}</small>${mark(before, after, 'del')}${mark(after, before, 'ins')}</div>`;
 }
 
@@ -56,7 +63,7 @@ function drafts(p, state) {
   const result = p.kind === 'outreach' && p.result ? JSON.parse(p.result) : null;
   if (!result) return '';
   return result.drafts.map((d, lead) => `<details open><summary>${escapeHTML(d.company)} · ${escapeHTML(d.author)}</summary>${d.steps.map((s, step) =>
-    `<div class="letter"><small>DAY ${s.day} · ${s.evidence.length} quoted</small><b>${escapeHTML(s.subject)}</b>${state.connectors.filter(c => c.enabled).map(c => `<button data-id="${p.id}" data-lead="${lead}" data-step="${step}" data-connector="${escapeHTML(c.name)}" title="${escapeHTML(c.purpose)}">Prepare ${escapeHTML(c.name)}</button>`).join(' ')}</div>`).join('')}</details>`).join('')
+    `<div class="letter"><small>DAY ${s.day} · ${s.evidence.length} quoted</small><b>${escapeHTML(s.subject)}</b>${state.connectors.filter(c => c.enabled && (c.name !== 'hubspot' || step === 0)).map(c => `<button data-id="${p.id}" data-lead="${lead}" data-step="${step}" data-connector="${escapeHTML(c.name)}" title="${escapeHTML(c.purpose)}">Prepare ${escapeHTML(c.name)}</button>`).join(' ')}</div>`).join('')}</details>`).join('')
     + result.skipped.map(s => `<p class="waiting">Skipped ${escapeHTML(s.company)}: ${escapeHTML(s.reason)}</p>`).join('');
 }
 
@@ -93,7 +100,7 @@ function card(p, state) {
     <details><summary>Inspect saved input</summary><pre>${pretty(p.payload)}</pre></details>
     ${actions(p, state)}
     ${records(p)}${drafts(p, state)}${comparison(p)}
-    ${p.status === 'blocked_injection' ? '' : p.result ? `<details ${['hunter', 'strategist', 'invoice'].includes(p.kind) ? 'open' : ''}><summary>Output</summary><pre>${pretty(p.result)}</pre>${p.kind === 'invoice' ? `<a href="/api/plans/${p.id}/invoice.pdf">Download invoice PDF ↗</a>` : ''}</details>` : '<p class="waiting">No output until you approve and execute.</p>'}
+    ${p.status === 'blocked_injection' ? '' : p.result ? `<details ${['hunter', 'strategist', 'invoice'].includes(p.kind) ? 'open' : ''}><summary>Output</summary><pre>${pretty(p.result)}</pre>${p.kind === 'invoice' ? `<a href="/api/plans/${p.id}/invoice.pdf">Download invoice PDF ↗</a>` : ''}</details>` : `<p class="waiting">${escapeHTML(WAITING[p.status] || '')}</p>`}
   </article>`;
 }
 

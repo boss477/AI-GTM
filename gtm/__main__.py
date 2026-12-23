@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import sqlite3
 from pathlib import Path
 
 from waitress import serve
@@ -9,6 +10,7 @@ from waitress import serve
 from gtm import evals
 from gtm.app import create_app
 from gtm.config import Settings
+from gtm.enrichment import read_clay_export
 from gtm.gate import Queue
 
 
@@ -21,7 +23,11 @@ def verify(expected_head: str | None) -> int:
     if not path.exists():
         print(f"No audit database at {path}")
         return 2
-    report = Queue.verify_file(path)
+    try:
+        report = Queue.verify_file(path)
+    except (sqlite3.Error, TypeError, ValueError) as exc:
+        print(f"Cannot verify {path}: {exc}")
+        return 2
     if not report["valid"]:
         print(f"BROKEN at audit row {report['broken_at']}")
         return 1
@@ -46,7 +52,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "eval":
         return evals.main(args.write, args.check)
     if args.command == "import-clay":
-        plan_id = Queue(database(), Settings.from_env()).propose_clay_import(args.file)
+        try:
+            records = read_clay_export(args.file)
+        except (OSError, KeyError, ValueError) as exc:
+            problem = f"missing column {exc}" if isinstance(exc, KeyError) else exc
+            print(f"Cannot import {args.file}: {problem}")
+            return 2
+        plan_id = Queue(database(), Settings.from_env()).propose_clay_import(records)
         print(f"Plan #{plan_id} saved. Review and approve it in the dashboard")
         return 0
     if args.command == "verify":
