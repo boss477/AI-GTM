@@ -10,9 +10,10 @@ from datetime import datetime, timezone
 from dotenv import load_dotenv
 from agno.tools.exa import ExaTools
 
+load_dotenv()  # before the key is read, so a key in .env is used
+
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)  # Required for session
-load_dotenv()
 
 
 def check_supabase_reachable(url, name):
@@ -67,7 +68,7 @@ def handle_error(e):
     print(f"Global Error Caught: {e}")
     # Instead of crashing, we gracefully inform the user
     return (
-        f"<h3>⚠️ Internal Dashboard Error</h3><p>{str(e)}</p><p><a href='/'>Click here to refresh and try again.</a></p>",
+        "<h3>⚠️ Internal Dashboard Error</h3><p>See the server log for details.</p><p><a href='/'>Click here to refresh and try again.</a></p>",
         500,
     )
 
@@ -240,7 +241,7 @@ def search_leads():
     except Exception as e:
         print(f"Error searching leads: {e}")
         return jsonify(
-            {"status": "error", "message": f"Search failed (Network Error): {str(e)}"}
+            {"status": "error", "message": "Search failed. See the server log for details."}
         )
 
 
@@ -251,7 +252,8 @@ def run_strategist():
         subprocess.run(["python", "workflow.py"], cwd=path)
         return jsonify({"status": "success"})
     except Exception as e:
-        return jsonify({"status": "error", "message": str(e)})
+        print(f"Request failed: {e}")
+        return jsonify({"status": "error", "message": "Request failed. See the server log."})
 
 
 @app.route("/create-invoice", methods=["POST"])
@@ -277,7 +279,8 @@ def create_invoice_route():
                 {"status": "error", "message": err_msg}
             )
     except Exception as e:
-        return jsonify({"status": "error", "message": str(e)})
+        print(f"Request failed: {e}")
+        return jsonify({"status": "error", "message": "Request failed. See the server log."})
 
 
 @app.route("/reset-dashboard", methods=["POST"])

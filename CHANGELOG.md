@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed in the archived examples
+
+- The old dashboard now uses a `FLASK_SECRET_KEY` saved in `.env`; before, it was ignored.
+- The old dashboard and invoice pages no longer show raw error text to visitors.
+
 ### Fixed after review
 
 - A dispatch that was already recovered or settled can no longer send.

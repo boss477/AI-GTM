@@ -53,7 +53,8 @@ def dashboard():
 
         return render_template("dashboard.html", invoices=invoices, alerts=alerts)
     except Exception as e:
-        return str(e), 500
+        print(f"Request failed: {e}")
+        return "Request failed. See the server log for details.", 500
 
 
 # --------------------------------------------------
