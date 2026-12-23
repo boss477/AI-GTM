@@ -1,5 +1,7 @@
 # Offline demo release
 
+These notes describe the first offline demo. For later changes, see the [changelog](../CHANGELOG.md).
+
 ## Delivered
 
 - One-command Docker Compose demo and a Python entry point, no credentials required.

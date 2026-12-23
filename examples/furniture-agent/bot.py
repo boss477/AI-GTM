@@ -28,7 +28,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 Find new buildings and offices with potential to sell furniture!
 
 *Commands:*
-/hunt \<City\> \<Segment\> - Search for leads
+/hunt \\<City\\> \\<Segment\\> - Search for leads
 /segments - View available segments
 /help - Get help
 
@@ -50,7 +50,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 *How to use:*
 
-1. /hunt \<City\> \<Segment\>
+1. /hunt \\<City\\> \\<Segment\\>
 
 Examples:
 • /hunt Chennai Office
@@ -92,7 +92,7 @@ async def segments_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 5. *Residential* - Apartments, housing complexes
 6. *Retail* - Stores, malls, showrooms
 
-*Usage:* /hunt \<City\> \<Segment\>
+*Usage:* /hunt \\<City\\> \\<Segment\\>
 Example: /hunt Delhi Restaurant
 """
     await context.bot.send_message(
