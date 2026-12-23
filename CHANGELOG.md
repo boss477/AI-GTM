@@ -5,6 +5,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- OpenGTM, an open-source, self-hosted alternative to Clay, as an enrichment provider, and
+  `python -m gtm import-opengtm FILE` to propose its finished workbook for approval. Enrichment and
+  outreach plans approved but not yet executed must be proposed again after upgrading.
+
 ### Fixed in the archived examples
 
 - The old dashboard now uses a `FLASK_SECRET_KEY` saved in `.env`; before, it was ignored.

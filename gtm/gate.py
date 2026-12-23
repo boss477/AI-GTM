@@ -54,6 +54,7 @@ KINDS = {
     "message": "Send one message through the outbox",
     "enrich": "Enrich leads with company and contact data",
     "clay_import": "Import a finished Clay table",
+    "opengtm_import": "Import a finished OpenGTM workbook",
     "attack": "Try to hack it: a poisoned lead",
     "icp": "Rank leads against the ideal customer profile",
     "outreach": "Draft a three-step sequence for each good fit",
@@ -307,7 +308,7 @@ class Queue:
     def _records(self, db: sqlite3.Connection) -> list[Any]:
         """The newest approved enrichment, or what is known without one."""
         row = db.execute(
-            "SELECT result FROM plans WHERE kind IN ('enrich','clay_import') "
+            "SELECT result FROM plans WHERE kind IN ('enrich','clay_import','opengtm_import') "
             "AND status='executed' ORDER BY id DESC LIMIT 1"
         ).fetchone()
         if row:
@@ -340,14 +341,13 @@ class Queue:
     def _services(self) -> str:
         """Fingerprint of the outside accounts that would receive lead data."""
         s = self.settings
-        parts = [
-            s.clay_webhook_url,
-            s.clay_webhook_token,
-            s.hunter_api_key,
-            s.model_base_url,
-            s.model_id,
-            s.model_api_key,
-        ]
+        accounts = {
+            "clay": [s.clay_webhook_url, s.clay_webhook_token],
+            "hunter": [s.hunter_api_key],
+            "opengtm": [s.opengtm_url, s.opengtm_workbook_id, s.opengtm_ingest_token],
+        }
+        used = {name: accounts.get(name) for name in s.enrichment_providers}
+        parts = [used, s.model_base_url, s.model_id, s.model_api_key]
         return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:12]
 
     def _drafter(self) -> str:
@@ -546,13 +546,13 @@ class Queue:
                 entry[name] += 1
         return [table[key] for key in sorted(table)]
 
-    def propose_clay_import(self, rows: list[dict[str, Any]]) -> int:
+    def propose_import(self, rows: list[dict[str, Any]], source: str) -> int:
         records, blocked = screen(rows)
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             payload = {"records": records} if records else None
-            detail = f"Clay export with {len(records)} usable records"
-            return self._insert(db, "clay_import", payload, detail, blocked)
+            detail = f"{source} export with {len(records)} usable records"
+            return self._insert(db, f"{source}_import", payload, detail, blocked)
 
     def propose(self, kind: str) -> int:
         if kind not in PROPOSABLE:
@@ -731,7 +731,7 @@ class Queue:
                 result = {"ranking": rank(leads, IcpConfig.model_validate(payload["icp"]))}
             elif row["kind"] == "teardown":
                 result = teardown(Market.model_validate(payload))
-            elif row["kind"] == "clay_import":
+            elif row["kind"] in ("clay_import", "opengtm_import"):
                 result = payload
             else:
                 raise ValueError("Unknown stored agent kind")

@@ -72,7 +72,7 @@ Keep the demo on localhost: it has no authentication or verified reviewer identi
 flowchart TB
     subgraph sources[Untrusted sources]
         L[Lead file or fixtures]
-        E[Hunter / Clay / fixtures]
+        E[Hunter / OpenGTM / Clay / fixtures]
         M[Competitor notes]
     end
     sources --> G[Guard: normalize, scan, block]
@@ -178,7 +178,7 @@ Before each send, the tool's input names and types are checked. If they no longe
 fails and nothing is sent. LinkedIn is left out on purpose because automated messaging risks account restrictions.
 `GTM_CONNECTORS` limits which connectors are available.
 
-> The connectors, Hunter, Clay and the model endpoint are tested against stubbed responses, not live
+> The connectors, Hunter, OpenGTM, Clay and the model endpoint are tested against stubbed responses, not live
 > accounts. Treat your first live run as a test.
 
 ### Enrichment
@@ -190,10 +190,33 @@ are offline fixtures. Live lookups send lead data to a third party, so they also
 | Variable | Meaning |
 | --- | --- |
 | `GTM_LEADS_FILE` | Your own leads: CSV or JSON with `company`, `email`, `signal` |
-| `GTM_ENRICHMENT_PROVIDERS` | Order to try, e.g. `hunter,clay`. Empty uses fixtures |
+| `GTM_ENRICHMENT_PROVIDERS` | Order to try, e.g. `hunter,opengtm`. Empty uses fixtures |
 | `HUNTER_API_KEY` | Hunter combined person and company lookup |
+| `OPENGTM_URL`, `OPENGTM_WORKBOOK_ID`, `OPENGTM_INGEST_TOKEN` | A workbook in your own OpenGTM server |
 | `CLAY_WEBHOOK_URL`, `CLAY_WEBHOOK_TOKEN` | A Clay table's webhook source |
 | `GTM_ENRICHMENT_BUDGET_USD`, `GTM_LOOKUP_COST_USD` | Stop when estimated spend reaches the budget (1.00). Set the cost per lookup (0.05) to match your plan |
+
+#### OpenGTM, the open-source option
+
+[OpenGTM](https://github.com/debpalash/OpenGTM) is a self-hosted alternative to Clay. It runs as its
+own program and this app only calls its API, so its AGPL-3.0 code is not part of this project. The
+software is free; any paid data provider you add inside it still charges you.
+
+1. Install it (Docker, about 4 GB of memory) and set `INGEST_API_ENABLED=1` in its `.env`.
+2. Create a workbook with **Company**, **Email** (or Work Email) and **Notes** columns, plus the ones to fill, such as
+   Website, Industry Tags, Company Size, Contact Person and Contact Title. Notes carries the buying
+   signal, so do not overwrite it.
+3. [Create an ingest token](https://github.com/debpalash/OpenGTM/blob/main/apps/docs/src/content/docs/guides/ingest-api.md)
+   for the workbook. It can only add rows to that one workbook.
+4. Set `GTM_ENRICHMENT_PROVIDERS=opengtm` and the three `OPENGTM_` values, then approve and execute
+   **Enrich** to queue your leads.
+5. Run the workbook in OpenGTM, export it as CSV, run `python -m gtm import-opengtm export.csv`, and
+   approve the import in the dashboard.
+
+`OPENGTM_URL` must be `https://`, or `http://localhost:3000` on the same machine. From this app's
+container, `localhost` is the container itself, so use the Python setup or an `https://` address.
+
+#### Clay
 
 Clay fills tables asynchronously: the webhook only queues rows. When the table is finished, export it
 and run `python -m gtm import-clay export.csv`, then approve the import in the dashboard. Keep the
