@@ -36,7 +36,7 @@ def score_lead(lead: EnrichedLead, icp: IcpConfig) -> dict[str, Any]:
     else:
         # A source may list several, such as "Retail, Design". Any one of them counts.
         whole = industry.value.lower()
-        names = {whole, *(part.strip() for part in whole.split(","))}
+        names = {part.strip() for part in [whole, *whole.split(",")]} - {""}
         fits = bool(names & {value.lower() for value in icp.industries})
         why = f"{industry.value} is {'a' if fits else 'not a'} target industry"
         add("industry", weights.industry, float(fits), why, industry.source)

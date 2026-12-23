@@ -250,6 +250,7 @@ def read_leads(path: Path) -> list[Lead]:
 
 # OpenGTM's lead fields and the names used here. Other columns keep their own name.
 OPENGTM_COLUMNS = {
+    "work_email": "email",
     "notes": "signal",
     "website": "domain",
     "industry_tags": "industry",

@@ -203,7 +203,7 @@ own program and this app only calls its API, so its AGPL-3.0 code is not part of
 software is free; any paid data provider you add inside it still charges you.
 
 1. Install it (Docker, about 4 GB of memory) and set `INGEST_API_ENABLED=1` in its `.env`.
-2. Create a workbook with **Company**, **Email** and **Notes** columns, plus the ones to fill, such as
+2. Create a workbook with **Company**, **Email** (or Work Email) and **Notes** columns, plus the ones to fill, such as
    Website, Industry Tags, Company Size, Contact Person and Contact Title. Notes carries the buying
    signal, so do not overwrite it.
 3. [Create an ingest token](https://github.com/debpalash/OpenGTM/blob/main/apps/docs/src/content/docs/guides/ingest-api.md)

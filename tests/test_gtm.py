@@ -447,3 +447,7 @@ def test_any_listed_industry_can_fit_or_disqualify(leads):
     assert scored("Retail, Design")["reasons"][0]["points"] > 0
     assert scored("Retail, Fashion")["reasons"][0]["points"] == 0
     assert scored("Design, Gambling")["disqualified"]
+    blank = ICP.model_copy(update={"industries": [""], "disqualify_industries": [""]})
+    industry = leads[0].fields["industry"].model_copy(update={"value": "Retail,"})
+    lead = leads[0].model_copy(update={"fields": {"industry": industry}})
+    assert rank([lead], blank)[0]["reasons"][0]["points"] == 0

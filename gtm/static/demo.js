@@ -2,7 +2,7 @@ const token = document.querySelector('meta[name="csrf-token"]').content;
 const $ = selector => document.querySelector(selector);
 const escapeHTML = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pretty = json => escapeHTML(JSON.stringify(JSON.parse(json), null, 2));
-const LABELS = {outcome_unknown: 'outcome unknown', dispatch_intent: 'dispatch intent', execution_started: 'execution started', late_result: 'late result', blocked_injection: 'blocked: possible prompt injection', clay_import: 'clay import', dry_run: 'dry run'};
+const LABELS = {outcome_unknown: 'outcome unknown', dispatch_intent: 'dispatch intent', execution_started: 'execution started', late_result: 'late result', blocked_injection: 'blocked: possible prompt injection', clay_import: 'clay import', opengtm_import: 'OpenGTM import', dry_run: 'dry run'};
 const WAITING = {
   proposed: 'No output until you approve and execute.', approved: 'Approved. Execute it to see the output.',
   dispatching: 'In progress.', failed: 'Nothing was delivered. Propose a new plan to try again.',
