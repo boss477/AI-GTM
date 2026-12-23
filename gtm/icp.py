@@ -34,11 +34,13 @@ def score_lead(lead: EnrichedLead, icp: IcpConfig) -> dict[str, Any]:
     if industry is None:
         add("industry", weights.industry, 0, "Industry unknown", "")
     else:
-        name = industry.value.lower()
-        fits = name in {value.lower() for value in icp.industries}
+        # A source may list several, such as "Retail, Design". Any one of them counts.
+        whole = industry.value.lower()
+        names = {whole, *(part.strip() for part in whole.split(","))}
+        fits = bool(names & {value.lower() for value in icp.industries})
         why = f"{industry.value} is {'a' if fits else 'not a'} target industry"
         add("industry", weights.industry, float(fits), why, industry.source)
-        if name in {value.lower() for value in icp.disqualify_industries}:
+        if names & {value.lower() for value in icp.disqualify_industries}:
             disqualified.append(f"Excluded industry: {industry.value}")
 
     size = lead.fields.get("employees")

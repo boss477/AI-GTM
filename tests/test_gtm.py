@@ -434,3 +434,16 @@ def test_unknown_support_is_listed_even_when_names_match():
 
 def test_undotted_addresses_are_redacted():
     assert redact({"a": ["ask ceo@localhost now"]}) == {"a": ["ask [address removed] now"]}
+
+
+def test_any_listed_industry_can_fit_or_disqualify(leads):
+    icp = ICP.model_copy(update={"industries": ["Design"], "disqualify_industries": ["Gambling"]})
+
+    def scored(value):
+        industry = leads[0].fields["industry"].model_copy(update={"value": value})
+        fields = {**leads[0].fields, "industry": industry}
+        return rank([leads[0].model_copy(update={"fields": fields})], icp)[0]
+
+    assert scored("Retail, Design")["reasons"][0]["points"] > 0
+    assert scored("Retail, Fashion")["reasons"][0]["points"] == 0
+    assert scored("Design, Gambling")["disqualified"]
