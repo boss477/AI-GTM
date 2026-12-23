@@ -5,6 +5,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added: scoring, drafts, teardown and evals
+
+- ICP scoring with a reason for every point, and a lead ranking on the dashboard.
+- Three-step outreach drafts in which every claim quotes saved evidence, with optional model drafts.
+- Edit a message and see the change; an edit is a new plan that needs its own approval.
+- Outcomes by signal type. Unsubscribes and bounces suppress the address.
+- Competitor teardown with Markdown export.
+- `python -m gtm eval` with published results in `docs/EVALS.md`, enforced by CI.
+
 ### Added: enrichment and prompt-injection defense
 
 - Waterfall enrichment with per-field source, date and confidence, a budget, and Hunter and Clay

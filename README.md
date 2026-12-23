@@ -132,6 +132,28 @@ Clay fills tables asynchronously: the webhook only queues rows. When the table i
 and run `python -m gtm import-clay export.csv`, then approve the import in the dashboard. Column
 names should match the field names, such as `industry`, `employees` and `contact_title`.
 
+### From lead to message
+
+1. **Enrich** fills in company and contact details.
+2. **Rank leads** scores each lead against your ideal customer profile. Every point has a reason,
+   missing data earns nothing, and disqualified leads sink to the bottom.
+3. **Draft outreach** writes a three-step sequence for each good fit. A sentence is either copy you
+   approved or a word-for-word quote from saved evidence; invented numbers and names are rejected.
+4. **Prepare message** turns one draft into a plan. You can edit it, which shows what changed and
+   needs a fresh approval. Then approve and execute it: a dry run by default.
+5. **Record what happened.** Replies and meetings are counted by signal type, and an unsubscribe or
+   bounce suppresses the address.
+
+**Teardown** compares competitors from dated, sourced notes and exports Markdown.
+
+Copy a file from `gtm/fixtures/`, edit it and point to it with `GTM_ICP_FILE` (weights, industries,
+size, countries), `GTM_OFFER_FILE` (approved sentences) or `GTM_MARKET_FILE` (competitor notes).
+If a model endpoint is configured it writes the drafts, under the same evidence rules, and falls
+back to the template when a draft breaks them. The model never sees the recipient's address.
+
+`python -m gtm eval` measures injection detection, strategy grading and draft traceability offline.
+[Current results](docs/EVALS.md) include the cases it gets wrong, and CI fails if they get worse.
+
 ### Untrusted text
 
 Click **Try to hack it** to see a poisoned lead stopped before any agent reads it. Leads, enrichment
@@ -140,7 +162,8 @@ and imports are normalized and scanned; a flagged record is removed and logged a
 what the detector misses, is in [SECURITY.md](SECURITY.md#threat-model-untrusted-text).
 
 `GTM_MODEL_BASE_URL`, `GTM_MODEL_ID` and `GTM_MODEL_API_KEY` optionally add a second, model-based
-check on enriched records through any OpenAI-compatible endpoint, including a local one.
+check on enriched records (and write drafts) through any OpenAI-compatible endpoint, including a
+local one.
 
 Audit rows form a hash chain. `python -m gtm verify` checks it without writing to the database.
 Save the printed head somewhere else and pass it back with `--head` to detect a removed tail.

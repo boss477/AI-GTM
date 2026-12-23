@@ -1,0 +1,10 @@
+{
+  "weights": {"industry": 30, "size": 25, "geography": 15, "intent": 30},
+  "industries": ["Commercial real estate", "Interior design"],
+  "countries": ["India", "Singapore"],
+  "employees_min": 50,
+  "employees_max": 1000,
+  "minimum_score": 50,
+  "disqualify_industries": ["Gambling"],
+  "disqualify_below_employees": 10
+}

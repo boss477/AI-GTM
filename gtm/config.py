@@ -17,6 +17,9 @@ class Settings:
     recipient_allowlist: tuple[str, ...] = ()
     approval_ttl_minutes: int = 24 * 60
     leads_file: str = ""
+    icp_file: str = ""
+    offer_file: str = ""
+    market_file: str = ""
     enrichment_providers: tuple[str, ...] = ()
     enrichment_budget_usd: float = 1.0
     lookup_cost_usd: float = 0.05
@@ -47,6 +50,9 @@ class Settings:
             recipient_allowlist=_names(env.get("GTM_RECIPIENT_ALLOWLIST", "")),
             approval_ttl_minutes=int(env.get("GTM_APPROVAL_TTL_MINUTES") or 24 * 60),
             leads_file=env.get("GTM_LEADS_FILE", ""),
+            icp_file=env.get("GTM_ICP_FILE", ""),
+            offer_file=env.get("GTM_OFFER_FILE", ""),
+            market_file=env.get("GTM_MARKET_FILE", ""),
             enrichment_providers=_names(env.get("GTM_ENRICHMENT_PROVIDERS", "")),
             enrichment_budget_usd=float(env.get("GTM_ENRICHMENT_BUDGET_USD") or 1),
             lookup_cost_usd=float(env.get("GTM_LOOKUP_COST_USD") or 0.05),

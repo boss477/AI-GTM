@@ -31,6 +31,8 @@ jobs:
       - run: python -m ruff format --check gtm tests scripts
       - run: python -m mypy
       - run: python -m pytest
+      - name: Verify eval limits and published results
+        run: python -m gtm eval --check
       - run: python scripts/scan_secrets.py
       - name: Verify coverage badge matches measured coverage
         run: |

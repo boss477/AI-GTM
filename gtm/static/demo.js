@@ -2,7 +2,7 @@ const token = document.querySelector('meta[name="csrf-token"]').content;
 const $ = selector => document.querySelector(selector);
 const escapeHTML = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pretty = json => escapeHTML(JSON.stringify(JSON.parse(json), null, 2));
-const LABELS = {outcome_unknown: 'outcome unknown', dispatch_intent: 'dispatch intent', execution_started: 'execution started', late_result: 'late result', blocked_injection: 'blocked: possible prompt injection', clay_import: 'clay import'};
+const LABELS = {outcome_unknown: 'outcome unknown', dispatch_intent: 'dispatch intent', execution_started: 'execution started', late_result: 'late result', blocked_injection: 'blocked: possible prompt injection', clay_import: 'clay import', dry_run: 'dry run'};
 const badge = status => `<span class="status ${escapeHTML(status)}">${escapeHTML(LABELS[status] || status)}</span>`;
 
 async function post(url, body) {
@@ -21,16 +21,61 @@ function actions(p) {
     <div class="actions"><button data-id="${p.id}" data-settle="1">It was delivered</button><button data-id="${p.id}" data-settle="0">It was not</button></div>`;
   if (p.status === 'blocked_injection') return `<div class="alarm"><b>Stopped before any agent read it.</b><ul>${JSON.parse(p.payload).blocked.map(b => `<li>${escapeHTML(b.company)}: ${escapeHTML(b.reason)}</li>`).join('')}</ul></div>`;
   const open = p.status === 'proposed' || p.status === 'approved';
-  const decided = !['proposed', 'rejected'].includes(p.status);
+  const decided = p.expires_at !== null; // an approval was recorded
   return `<div class="actions"><button data-id="${p.id}" data-action="approve" ${p.status !== 'proposed' ? 'disabled' : ''}>${decided ? '✓ Approved' : 'Approve plan'}</button>
     <button class="execute" data-id="${p.id}" data-action="execute" ${p.status !== 'approved' ? 'disabled' : ''}>${p.status === 'executed' ? '✓ Executed' : p.kind === 'message' ? 'Execute' : 'Execute locally'}</button>
+    ${open && p.kind === 'message' ? `<button data-edit="${p.id}">Edit</button>` : ''}
     ${open ? `<button class="reject" data-id="${p.id}" data-reject="1">Reject</button>` : ''}</div>`;
 }
 
-function message(p) {
+// Show changed lines only when a message was edited, so the reviewer sees what is new.
+function changes(p, m, plans) {
+  const parent = m.revises && plans.find(q => q.id === m.revises);
+  if (!parent) return '';
+  const old = JSON.parse(parent.payload);
+  const lines = x => [`Subject: ${x.subject}`, ...x.body.split('\n')].filter(Boolean);
+  const [before, after] = [lines(old), lines(m)];
+  const mark = (list, other, tag) => list.filter(l => !other.includes(l)).map(l => `<${tag}>${escapeHTML(l)}</${tag}>`).join('');
+  return `<div class="diff"><small>CHANGED FROM PLAN #${parent.id}</small>${mark(before, after, 'del')}${mark(after, before, 'ins')}</div>`;
+}
+
+function message(p, state) {
   const m = JSON.parse(p.payload);
-  return `<div class="letter"><small>${escapeHTML(m.mode === 'live' ? 'LIVE' : 'DRY RUN')} · ${escapeHTML(m.connector)} · account ${escapeHTML(m.account)}</small>
-    <b>To: ${escapeHTML(m.recipient)}</b><b>${escapeHTML(m.subject)}</b><p>${escapeHTML(m.body)}</p></div>`;
+  const done = state.outcomes.filter(o => o.plan_id === p.id).map(o => o.outcome);
+  const outcome = p.status !== 'executed' ? '' : `<div class="actions outcome"><small>What happened next?</small>${['replied', 'meeting', 'bounced', 'unsubscribed'].map(o =>
+    `<button data-id="${p.id}" data-outcome="${o}" ${done.includes(o) ? 'disabled' : ''}>${done.includes(o) ? '✓ ' : ''}${o}</button>`).join('')}</div>`;
+  return `<div class="letter"><small>${m.mode === 'live' ? 'LIVE' : 'DRY RUN'} · ${escapeHTML(m.connector)} · account ${escapeHTML(m.account)}</small>
+    <b>To: ${escapeHTML(m.recipient)}</b><b>${escapeHTML(m.subject)}</b><p>${escapeHTML(m.body)}</p></div>
+    ${(m.flags || []).map(f => `<p class="flag">⚠ ${escapeHTML(f)}</p>`).join('')}${changes(p, m, state.plans)}
+    ${(m.evidence || []).length ? `<details><summary>Evidence · ${m.evidence.length}</summary><dl>${m.evidence.map(e =>
+      `<dt>${escapeHTML(e.field)}</dt><dd>${escapeHTML(e.quote)}<small>${escapeHTML([e.source, e.observed_at, `confidence ${Math.round(e.confidence * 100)}%`].filter(Boolean).join(' · '))}</small></dd>`).join('')}</dl></details>` : ''}
+    <form class="edit" data-revise="${p.id}" hidden><label>Subject <input name="subject" required maxlength="300" value="${escapeHTML(m.subject)}"></label><label>Message <textarea name="body" required maxlength="5000" rows="10">${escapeHTML(m.body)}</textarea></label><button>Save as a new plan</button></form>${outcome}`;
+}
+
+function drafts(p) {
+  const result = p.kind === 'outreach' && p.result ? JSON.parse(p.result) : null;
+  if (!result) return '';
+  return result.drafts.map((d, lead) => `<details open><summary>${escapeHTML(d.company)} · ${escapeHTML(d.author)}</summary>${d.steps.map((s, step) =>
+    `<div class="letter"><small>DAY ${s.day} · ${s.evidence.length} quoted</small><b>${escapeHTML(s.subject)}</b><button data-id="${p.id}" data-lead="${lead}" data-step="${step}">Prepare message</button></div>`).join('')}</details>`).join('')
+    + result.skipped.map(s => `<p class="waiting">Skipped ${escapeHTML(s.company)}: ${escapeHTML(s.reason)}</p>`).join('');
+}
+
+function comparison(p) {
+  const result = p.kind === 'teardown' && p.result ? JSON.parse(p.result) : null;
+  if (!result) return '';
+  const names = Object.keys(result.matrix[0]?.competitors || {});
+  const cell = v => `<td class="${escapeHTML(v)}">${escapeHTML(v)}</td>`;
+  return `<div class="scroll"><table><thead><tr><th></th><th>US</th>${names.map(n => `<th>${escapeHTML(n)}</th>`).join('')}</tr></thead><tbody>${result.matrix.map(r =>
+    `<tr><td>${escapeHTML(r.criterion)}</td>${cell(r.ours)}${names.map(n => cell(r.competitors[n])).join('')}</tr>`).join('')}</tbody></table></div>
+    <p>Lead with: ${escapeHTML(result.openings.map(o => o.criterion).join(', ') || 'nothing clear')}</p>
+    <a href="/api/plans/${p.id}/report.md">Download report ↗</a>`;
+}
+
+function ranking(plans) {
+  const plan = plans.filter(p => p.kind === 'icp' && p.status === 'executed').pop();
+  if (!plan) return '<p class="waiting">Propose, approve and execute <b>Rank leads</b> to see fit scores here.</p>';
+  return JSON.parse(plan.result).ranking.map((r, i) => `<details class="rank ${r.disqualified.length ? 'out' : ''}"><summary><span>${r.disqualified.length ? '–' : i + 1}</span><b>${escapeHTML(r.company)}</b><progress max="100" value="${r.score}" aria-label="Fit score"></progress><strong>${r.score}</strong><em>${escapeHTML(r.disqualified.join('; '))}</em></summary>
+    <dl>${r.reasons.map(x => `<dt>${escapeHTML(x.criterion)}</dt><dd>${x.points} of ${x.maximum}<small>${escapeHTML(x.why)}${x.source ? ` · ${escapeHTML(x.source)}` : ''}</small></dd>`).join('')}</dl></details>`).join('');
 }
 
 function records(p) {
@@ -40,15 +85,15 @@ function records(p) {
     `<dt>${escapeHTML(name.replace('_', ' '))}</dt><dd>${escapeHTML(f.value)}<small>${escapeHTML(f.source)} · ${escapeHTML(f.observed_at)} · confidence ${Math.round(f.confidence * 100)}%</small></dd>`).join('')}</dl></details>`).join('');
 }
 
-function card(p) {
+function card(p, state) {
   return `<article class="plan">
     <div class="plan-top"><span class="agent">${escapeHTML(LABELS[p.kind] || p.kind)} AGENT</span>${badge(p.status)}</div>
     <h3>${escapeHTML(p.title)}</h3><p class="plan-id">PLAN #${String(p.id).padStart(3, '0')} · INPUT LOCKED · ${escapeHTML(p.digest.slice(0, 12))}</p>
-    ${p.kind === 'message' ? message(p) : ''}
+    ${p.kind === 'message' ? message(p, state) : ''}
     <details><summary>Inspect saved input</summary><pre>${pretty(p.payload)}</pre></details>
     ${actions(p)}
-    ${records(p)}
-    ${p.status === 'blocked_injection' ? '' : p.result ? `<details ${p.kind === 'enrich' ? '' : 'open'}><summary>Output</summary><pre>${pretty(p.result)}</pre>${p.kind === 'invoice' ? `<a href="/api/plans/${p.id}/invoice.pdf">Download invoice PDF ↗</a>` : ''}</details>` : '<p class="waiting">No output until you approve and execute.</p>'}
+    ${records(p)}${drafts(p)}${comparison(p)}
+    ${p.status === 'blocked_injection' ? '' : p.result ? `<details ${['hunter', 'strategist', 'invoice'].includes(p.kind) ? 'open' : ''}><summary>Output</summary><pre>${pretty(p.result)}</pre>${p.kind === 'invoice' ? `<a href="/api/plans/${p.id}/invoice.pdf">Download invoice PDF ↗</a>` : ''}</details>` : '<p class="waiting">No output until you approve and execute.</p>'}
   </article>`;
 }
 
@@ -63,7 +108,9 @@ async function refresh() {
   $('#events').textContent = state.audit.length;
   $('#external').textContent = state.outbox.filter(o => o.mode === 'live' && o.state === 'sent').length;
   $('#mode').textContent = controls.send_mode === 'live' ? '● LIVE SENDING ENABLED' : '● OFFLINE FIXTURE DEMO';
-  $('#plans').innerHTML = state.plans.map(card).join('');
+  $('#plans').innerHTML = state.plans.map(p => card(p, state)).join('');
+  $('#ranking').innerHTML = ranking(state.plans);
+  $('#learning').innerHTML = state.learning.map(l => `<tr><td>${escapeHTML(l.signal)}</td><td>${l.mode === 'live' ? 'live' : 'dry run'}</td>${['executed', 'replied', 'meeting', 'bounced', 'unsubscribed', 'rejected'].map(k => `<td>${l[k]}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="8">No messages yet. Prepare one from an outreach draft.</td></tr>';
   $('#pause').textContent = controls.paused ? 'Resume sending' : 'Pause all sending';
   $('#pause').dataset.pause = controls.paused ? '0' : '1';
   $('#pause').disabled = controls.paused_by_environment;
@@ -80,6 +127,8 @@ async function act(button) {
   if (settle) { await post(`/api/plans/${id}/resolve`, {delivered: settle === '1'}); return 'Outcome settled.'; }
   if (pause) { await post('/api/controls', {paused: pause === '1'}); return pause === '1' ? 'Sending paused.' : 'Sending resumed.'; }
   if (unsuppress) { await post('/api/suppressions/remove', {address: unsuppress}); return 'Address removed from the suppression list.'; }
+  if (button.dataset.outcome) { await post(`/api/plans/${id}/outcome`, {outcome: button.dataset.outcome}); return 'Outcome recorded.'; }
+  if (button.dataset.step) { const made = await post(`/api/plans/${id}/messages`, {lead: Number(button.dataset.lead), step: Number(button.dataset.step)}); return `Plan #${made.id} is ready to review. Nothing was sent.`; }
   if (button.dataset.reject) {
     const reason = prompt('Why reject this plan? The reason is saved in the audit trail.');
     if (!reason) return '';
@@ -102,6 +151,11 @@ async function run(work, controls) {
 }
 document.addEventListener('click', event => {
   const button = event.target.closest('button');
+  if (button?.dataset.edit) {
+    const form = $(`form[data-revise="${button.dataset.edit}"]`);
+    form.hidden = !form.hidden;
+    return;
+  }
   // Submit buttons are handled by their form's submit event.
   if (button && !button.disabled && !(button.form && button.type === 'submit')) run(() => act(button), [button]);
 });
@@ -113,6 +167,15 @@ $('#suppress').addEventListener('submit', event => {
     form.reset();
     return 'Address suppressed.';
   }, [form.querySelector('button:not([type])')]);
+});
+document.addEventListener('submit', event => {
+  const form = event.target;
+  if (!form.dataset.revise) return;
+  event.preventDefault();
+  run(async () => {
+    const made = await post(`/api/plans/${form.dataset.revise}/revise`, Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.replace(/\r\n/g, '\n')])));
+    return `Saved as plan #${made.id}. The edit needs its own approval.`;
+  }, [form.querySelector('button')]);
 });
 function showError(error) { $('#message').textContent = error.message; }
 refresh().catch(showError);

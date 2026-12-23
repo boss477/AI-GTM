@@ -1,0 +1,8 @@
+{
+  "greeting": "Hello {first_name},",
+  "value": "We help teams plan workspaces before they commit to a layout.",
+  "ask": "Would a 20-minute planning call be useful?",
+  "follow_up": "I am following up on my earlier note.",
+  "close": "If this is not a priority, tell me and I will not write again.",
+  "signature": "Example GTM Studio"
+}

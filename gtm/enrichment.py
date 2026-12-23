@@ -48,7 +48,7 @@ def make_fields(found: dict[str, Any], source: str, confidence: float, observed:
             observed_at=observed,
         )
         for name in FIELD_NAMES
-        if found.get(name) not in (None, "", [])
+        if found.get(name) is not None and str(found[name]).strip()
     }
 
 
