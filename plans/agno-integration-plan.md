@@ -32,10 +32,10 @@
 
 | File | Purpose |
 |------|---------|
-| [`furniture-agent/bot.py`](furniture-agent/bot.py:1) | Telegram bot entry point |
-| [`furniture-agent/agent.py`](furniture-agent/agent.py:1) | Lead search & scoring logic |
-| [`furniture-agent/supabase_client.py`](furniture-agent/supabase_client.py:1) | Supabase storage |
-| [`furniture-agent/.env`](furniture-agent/.env:1) | Environment variables |
+| [`furniture-agent/bot.py`](../examples/furniture-agent/bot.py) | Telegram bot entry point |
+| [`furniture-agent/agent.py`](../examples/furniture-agent/agent.py) | Lead search & scoring logic |
+| [`furniture-agent/supabase_client.py`](../examples/furniture-agent/supabase_client.py) | Supabase storage |
+| `furniture-agent/.env` | Environment variables |
 
 ## Target Architecture
 

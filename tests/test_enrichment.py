@@ -263,6 +263,7 @@ def test_impossible_dates_and_empty_lists_are_not_evidence():
     [
         ("clay", "clay_webhook_token"),
         ("hunter", "hunter_api_key"),
+        ("opengtm", "opengtm_url"),
         ("opengtm", "opengtm_ingest_token"),
         ("opengtm", "opengtm_workbook_id"),
         ("", "model_api_key"),
@@ -364,6 +365,8 @@ def test_imported_opengtm_leads_are_used_for_ranking(tmp_path):
     plan_id = queue.propose_import(read_export(export, "opengtm"), "opengtm")
     queue.transition(plan_id, "approve")
     queue.transition(plan_id, "execute")
-    queue.propose("icp")
-    records = json.loads(queue.snapshot()["plans"][-1]["payload"])["records"]
-    assert [record["company"] for record in records] == ["Fern Ltd"]
+    ranking_id = queue.propose("icp")
+    queue.transition(ranking_id, "approve")
+    queue.transition(ranking_id, "execute")
+    ranking = json.loads(queue.snapshot()["plans"][-1]["result"])["ranking"]
+    assert [entry["company"] for entry in ranking] == ["Fern Ltd"]

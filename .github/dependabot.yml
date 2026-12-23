@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # reportlab 5.1 needs pillow 13, which has no Python 3.10 release.
+      - dependency-name: reportlab
+        versions: [">=5"]
   - package-ecosystem: pip
     directory: /examples/legacy/hunter_agent
     schedule:
@@ -12,6 +16,9 @@ updates:
     directory: /examples/invoice_system
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: reportlab
+        versions: [">=5"]
   - package-ecosystem: pip
     directory: /examples/furniture-agent
     schedule:
