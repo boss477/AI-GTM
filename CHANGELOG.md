@@ -5,6 +5,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added: enrichment and prompt-injection defense
+
+- Waterfall enrichment with per-field source, date and confidence, a budget, and Hunter and Clay
+  providers. Offline fixtures remain the default. `python -m gtm import-clay` imports a Clay table.
+- Untrusted text is normalized, scanned and blocked before use, with an adversarial corpus, a
+  threat model in `SECURITY.md` and a **Try to hack it** demo.
+- Optional OpenAI-compatible model check. `GTM_LEADS_FILE` loads your own leads.
+
 ### Added: outbox and safety controls
 
 - Messages run through an outbox: intent is committed before sending, and an uncertain result

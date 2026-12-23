@@ -9,7 +9,7 @@ from pydantic import BaseModel, ValidationError
 
 from gtm.config import Settings
 from gtm.dispatch import Dispatcher
-from gtm.gate import KINDS, GateError, NotFound, Queue
+from gtm.gate import PROPOSABLE, GateError, NotFound, Queue
 from gtm.schemas import Controls, Rejection, Settlement, Suppression, Unsuppression
 
 Body = TypeVar("Body", bound=BaseModel)
@@ -74,7 +74,7 @@ def create_app(
     @app.get("/")
     def dashboard() -> str:
         session.setdefault("csrf", secrets.token_hex(32))
-        return render_template("dashboard.html", csrf=session["csrf"], kinds=KINDS)
+        return render_template("dashboard.html", csrf=session["csrf"], kinds=PROPOSABLE)
 
     @app.get("/health")
     def health() -> Response:
@@ -95,7 +95,7 @@ def create_app(
         if not isinstance(body, dict) or set(body) != {"kind"}:
             return jsonify(error="Provide only an agent kind; input is seeded and immutable"), 400
         kind = body["kind"]
-        if not isinstance(kind, str) or kind not in KINDS:
+        if not isinstance(kind, str) or kind not in PROPOSABLE:
             return jsonify(error="Unknown agent kind"), 400
         return jsonify(id=queue.propose(kind)), 201
 

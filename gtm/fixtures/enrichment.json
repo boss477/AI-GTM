@@ -1,0 +1,26 @@
+{
+  "fixture-primary": {
+    "Northstar Workspace": {
+      "confidence": 0.9, "observed_at": "2026-12-01",
+      "fields": {"domain": "northstar.example", "industry": "Commercial real estate", "employees": 420, "country": "India", "contact_name": "Asha Rao", "contact_title": "Head of Workplace", "news": "Northstar signed a lease for 40,000 square feet in Pune"}
+    },
+    "Juniper Studio": {
+      "confidence": 0.5, "observed_at": "2026-11-18",
+      "fields": {"domain": "juniper.example", "industry": "Design", "country": "India"}
+    }
+  },
+  "fixture-secondary": {
+    "Northstar Workspace": {
+      "confidence": 0.7, "observed_at": "2026-11-20",
+      "fields": {"industry": "Property", "technology": "Google Workspace, Slack", "description": "Flexible offices for growing companies"}
+    },
+    "Juniper Studio": {
+      "confidence": 0.75, "observed_at": "2026-12-05",
+      "fields": {"industry": "Interior design", "employees": 65, "contact_name": "Leo Martin", "contact_title": "Studio Director", "description": "Commercial interiors and fit-out", "news": "Juniper is renovating two client offices this quarter"}
+    },
+    "Cedar Collective": {
+      "confidence": 0.7, "observed_at": "2026-10-30",
+      "fields": {"domain": "cedar.example", "industry": "Media", "employees": 8, "country": "Portugal", "description": "An independent design newsletter"}
+    }
+  }
+}

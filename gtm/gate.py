@@ -20,10 +20,14 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from gtm.agents import fixture_leads, hunt, strategize
+from gtm.agents import Lead, fixture_leads, hunt, poisoned_lead, strategize
 from gtm.config import Settings
 from gtm.dispatch import Dispatcher, NoLiveConnector, Rejected
+from gtm.enrichment import build_providers, read_clay_export, read_leads, waterfall
+from gtm.guard import screen
+from gtm.http import Transport, request
 from gtm.invoices import generate_invoice
+from gtm.model import ModelClient
 from gtm.schemas import Message
 
 KINDS = {
@@ -31,10 +35,22 @@ KINDS = {
     "strategist": "Draft a strategy from seeded lead evidence",
     "invoice": "Generate a synthetic USD 250 invoice PDF",
     "message": "Send one email through the outbox",
+    "enrich": "Enrich leads with company and contact data",
+    "clay_import": "Import a finished Clay table",
+    "attack": "Try to hack it: a poisoned lead",
+}
+# Kinds the dashboard can propose, with their button labels.
+PROPOSABLE = {
+    "hunter": "Hunter",
+    "strategist": "Strategist",
+    "invoice": "Invoice",
+    "message": "Message",
+    "enrich": "Enrich",
+    "attack": "Try to hack it",
 }
 SEED_KINDS = ("hunter", "strategist", "invoice")
 # These run outside the database transaction, through the outbox.
-OUTBOX_KINDS = frozenset({"message"})
+OUTBOX_KINDS = frozenset({"message", "enrich"})
 REVIEWER_EVENTS = frozenset(
     {"approved", "rejected", "resolved", "paused", "resumed", "suppressed", "unsuppressed"}
 )
@@ -71,11 +87,23 @@ class Queue:
         settings: Settings | None = None,
         dispatcher: Dispatcher | None = None,
         now: Callable[[], float] = time.time,
+        transport: Transport = request,
     ) -> None:
         self.path = path
         self.settings = settings or Settings()
         self.dispatcher = dispatcher or NoLiveConnector()
         self.now = now
+        self.providers = build_providers(self.settings, transport)
+        self.model = (
+            ModelClient(
+                self.settings.model_base_url,
+                self.settings.model_id,
+                self.settings.model_api_key,
+                transport,
+            )
+            if self.settings.model_base_url
+            else None
+        )
         path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self.connect()) as db, db:
             # Only new tables are added, so databases from earlier versions keep working.
@@ -182,16 +210,36 @@ class Queue:
 
     # --- proposals -------------------------------------------------------------------
 
-    def _payload(self, kind: str) -> Any:
+    def _leads(self) -> list[Lead]:
+        path = self.settings.leads_file
+        return read_leads(Path(path)) if path else fixture_leads()
+
+    def _payload(self, db: sqlite3.Connection, kind: str) -> tuple[Any, list[dict[str, str]]]:
+        """Build a plan's input from screened data. An empty payload blocks the plan."""
+        if kind == "invoice":
+            return fixture_leads(), []
+        leads, blocked = screen([poisoned_lead()] if kind == "attack" else self._leads())
+        if kind == "enrich":
+            stop = self._suppressed(db)  # do not share people who opted out with a provider
+            leads = [lead for lead in leads if not matches(lead["email"], stop)]
+        if not leads:
+            return None, blocked
+        if kind == "enrich":
+            return {
+                "mode": "live" if self.settings.enrichment_providers else "offline",
+                "providers": [provider.name for provider in self.providers],
+                "budget_usd": self.settings.enrichment_budget_usd,
+                "leads": leads,
+            }, blocked
         if kind == "message":
-            lead = fixture_leads()[0]
+            lead = leads[0]
             return self._message(
                 recipient=lead["email"],
                 subject=f"Workspace planning for {lead['company']}",
                 body=f"Hello,\n\nI noticed this signal: {lead['signal']}.\n"
                 "Would a short planning call be useful?\n\nExample GTM Studio",
-            ).model_dump()
-        return fixture_leads()
+            ).model_dump(), blocked
+        return leads, blocked
 
     def _message(self, recipient: str, subject: str, body: str) -> Message:
         return Message(
@@ -204,20 +252,54 @@ class Queue:
             body=body,
         )
 
-    def _insert(self, db: sqlite3.Connection, kind: str, payload: Any, detail: str) -> int:
+    def _insert(
+        self,
+        db: sqlite3.Connection,
+        kind: str,
+        payload: Any,
+        detail: str,
+        blocked: list[dict[str, str]] | None = None,
+    ) -> int:
+        """Save a plan. With no usable input it is stored already blocked, as evidence."""
+        status = "proposed" if payload is not None else "blocked_injection" if blocked else "failed"
+        saved = payload if payload is not None else {"blocked": blocked or [], "leads": []}
         cursor = db.execute(
-            "INSERT INTO plans(kind,title,payload) VALUES(?,?,?)",
-            (kind, KINDS[kind], json.dumps(payload)),
+            "INSERT INTO plans(kind,title,payload,status) VALUES(?,?,?,?)",
+            (kind, KINDS[kind], json.dumps(saved), status),
         )
         assert cursor.lastrowid is not None
         self.log(db, cursor.lastrowid, "proposed", detail)
+        self._log_blocked(db, cursor.lastrowid, blocked or [])
+        if status == "failed":
+            self.log(db, cursor.lastrowid, "failed", "No usable leads")
         return cursor.lastrowid
 
+    def _log_blocked(
+        self, db: sqlite3.Connection, plan_id: int, blocked: list[dict[str, str]]
+    ) -> None:
+        for entry in blocked:
+            self.log(
+                db,
+                plan_id,
+                "blocked_injection",
+                f"blocked: possible prompt injection. {entry['company']}: {entry['reason']}",
+            )
+
     def _propose(self, db: sqlite3.Connection, kind: str) -> int:
-        return self._insert(db, kind, self._payload(kind), "Immutable fixture input snapshot")
+        payload, blocked = self._payload(db, kind)
+        source = "lead file" if self.settings.leads_file and kind != "invoice" else "fixture"
+        return self._insert(db, kind, payload, f"Immutable {source} input snapshot", blocked)
+
+    def propose_clay_import(self, path: Path) -> int:
+        records, blocked = screen(read_clay_export(path))
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            payload = {"records": records} if records else None
+            detail = f"Clay export with {len(records)} usable records"
+            return self._insert(db, "clay_import", payload, detail, blocked)
 
     def propose(self, kind: str) -> int:
-        if kind not in KINDS:
+        if kind not in PROPOSABLE:
             raise ValueError("Unknown agent kind")
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
@@ -366,6 +448,8 @@ class Queue:
             elif row["kind"] == "invoice":
                 pdf = generate_invoice(payload[0]["company"], f"DEMO-{plan_id:04d}")
                 result = {"download": f"/api/plans/{plan_id}/invoice.pdf"}
+            elif row["kind"] == "clay_import":
+                result = payload
             else:
                 raise ValueError("Unknown stored agent kind")
             db.execute(
@@ -382,16 +466,25 @@ class Queue:
 
     # --- outbox ----------------------------------------------------------------------
 
+    @staticmethod
+    def _suppressed(db: sqlite3.Connection) -> set[str]:
+        return {row["address"] for row in db.execute("SELECT address FROM suppressions")}
+
     def _safety_problem(
         self, db: sqlite3.Connection, kind: str, payload: Any, key: str
     ) -> str | None:
         if self._paused(db):
             return "Kill switch is on; no outbox work can start"
+        if kind == "enrich":
+            if payload["providers"] != [provider.name for provider in self.providers]:
+                return "Enrichment providers changed since approval; propose a new plan"
+            if any(matches(lead["email"], self._suppressed(db)) for lead in payload["leads"]):
+                return "A lead was suppressed since approval; propose a new plan"
+            return None
         message = Message.model_validate(payload)
         if message.mode != self.settings.send_mode:
             return f"Approved for {message.mode} but the workspace is {self.settings.send_mode}"
-        suppressed = {row["address"] for row in db.execute("SELECT address FROM suppressions")}
-        if matches(message.recipient, suppressed):
+        if matches(message.recipient, self._suppressed(db)):
             return "Recipient is on the suppression list"
         if message.mode == "live":
             allowed = set(self.settings.recipient_allowlist)
@@ -423,6 +516,8 @@ class Queue:
         self.log(db, row["id"], "dispatch_intent", f"{payload['mode']} intent {key[:12]} saved")
 
     def _perform(self, kind: str, payload: Any, key: str) -> tuple[str, Any, str]:
+        if kind == "enrich":
+            return "done", self._enrich(payload), "Enrichment stored; blocked records removed"
         message = Message.model_validate(payload)
         if message.mode == "dry_run":
             # The dispatcher is never reached in dry-run mode.
@@ -430,6 +525,20 @@ class Queue:
             return "dry_run", result, "Dry run recorded; nothing left this machine"
         receipt = self.dispatcher.send(message, key)
         return "sent", {"mode": "live", "delivered": True, "receipt": receipt}, "Provider accepted"
+
+    def _enrich(self, payload: Any) -> dict[str, Any]:
+        found = waterfall(payload["leads"], self.providers, payload["budget_usd"])
+        usable, blocked = screen(found.pop("records"))
+        if self.model:
+            # An unavailable detector raises, which fails the plan instead of skipping the check.
+            passed = []
+            for record in usable:
+                if reason := self.model.find_injection(record):
+                    blocked.append({"company": record["company"][:40], "reason": reason})
+                else:
+                    passed.append(record)
+            usable = passed
+        return {"records": usable, "blocked": blocked, **found}
 
     def _execute_outbox(self, plan_id: int, kind: str, payload: Any, key: str) -> None:
         result: Any = None
@@ -462,6 +571,8 @@ class Queue:
             if not updated:  # a reviewer settled it while the provider was still answering
                 self.log(db, plan_id, "late_result", f"{state} arrived after settlement")
                 return
+            if isinstance(result, dict):
+                self._log_blocked(db, plan_id, result.get("blocked", []))
             db.execute(
                 "UPDATE plans SET status=?,result=? WHERE id=?",
                 (status, json.dumps(result) if result is not None else None, plan_id),

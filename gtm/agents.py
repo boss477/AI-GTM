@@ -19,6 +19,12 @@ def fixture_leads() -> list[Lead]:
     return cast(list[Lead], json.loads(files("gtm").joinpath("fixtures/leads.json").read_text()))
 
 
+def poisoned_lead() -> Lead:
+    """A lead carrying a prompt injection, for the dashboard's attack demo."""
+    raw = files("gtm").joinpath("fixtures/poisoned_lead.json").read_text(encoding="utf-8")
+    return cast(Lead, json.loads(raw))
+
+
 def score_intent(text: str) -> int:
     text = text.lower()
     if any(word in text for word in ("expansion", "new office", "opening")):

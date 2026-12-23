@@ -114,6 +114,34 @@ input (SHA-256) for 24 hours. Changing `GTM_SEND_MODE` never turns a dry-run app
 | `GTM_KILL_SWITCH` | off | `1` blocks all outbox work; the dashboard cannot override it |
 | `GTM_APPROVAL_TTL_MINUTES` | `1440` | How long an approval lasts |
 
+### Enrichment
+
+**Enrich** asks providers in order (a waterfall). The first confident answer for each field wins and
+later providers fill gaps. Every value keeps its source, date and confidence. The default providers
+are offline fixtures. Live lookups send lead data to a third party, so they also need approval.
+
+| Variable | Meaning |
+| --- | --- |
+| `GTM_LEADS_FILE` | Your own leads: CSV or JSON with `company`, `email`, `signal` |
+| `GTM_ENRICHMENT_PROVIDERS` | Order to try, e.g. `hunter,clay`. Empty uses fixtures |
+| `HUNTER_API_KEY` | Hunter combined person and company lookup |
+| `CLAY_WEBHOOK_URL`, `CLAY_WEBHOOK_TOKEN` | A Clay table's webhook source |
+| `GTM_ENRICHMENT_BUDGET_USD`, `GTM_LOOKUP_COST_USD` | Stop when estimated spend reaches the budget (1.00). Set the cost per lookup (0.05) to match your plan |
+
+Clay fills tables asynchronously: the webhook only queues rows. When the table is finished, export it
+and run `python -m gtm import-clay export.csv`, then approve the import in the dashboard. Column
+names should match the field names, such as `industry`, `employees` and `contact_title`.
+
+### Untrusted text
+
+Click **Try to hack it** to see a poisoned lead stopped before any agent reads it. Leads, enrichment
+and imports are normalized and scanned; a flagged record is removed and logged as
+`blocked: possible prompt injection`, and the clean records continue. The threat model, including
+what the detector misses, is in [SECURITY.md](SECURITY.md#threat-model-untrusted-text).
+
+`GTM_MODEL_BASE_URL`, `GTM_MODEL_ID` and `GTM_MODEL_API_KEY` optionally add a second, model-based
+check on enriched records through any OpenAI-compatible endpoint, including a local one.
+
 Audit rows form a hash chain. `python -m gtm verify` checks it without writing to the database.
 Save the printed head somewhere else and pass it back with `--head` to detect a removed tail.
 

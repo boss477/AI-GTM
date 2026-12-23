@@ -34,6 +34,37 @@ class Message(Strict):
     body: Annotated[str, Field(min_length=1, max_length=5000)]
 
 
+FieldName = Literal[
+    "domain",
+    "industry",
+    "employees",
+    "country",
+    "contact_name",
+    "contact_title",
+    "technology",
+    "description",
+    "news",
+]
+
+
+class FieldValue(Strict):
+    value: Annotated[str, Field(min_length=1, max_length=1000)]
+    source: Line
+    confidence: Annotated[float, Field(ge=0, le=1)]
+    observed_at: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+
+
+class EnrichedLead(Strict):
+    company: Annotated[str, Field(min_length=1, max_length=200)]
+    signal: Annotated[str, Field(max_length=2000)]
+    email: Annotated[str, Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
+    fields: dict[FieldName, FieldValue]
+
+
+class InjectionVerdict(Strict):
+    injection: bool
+
+
 # --- request bodies -------------------------------------------------------------------
 
 Reason = Annotated[str, Field(min_length=1, max_length=300), AfterValidator(_one_line)]

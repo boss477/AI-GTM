@@ -6,3 +6,5 @@
 .controls{display:grid;grid-template-columns:1fr 2fr;gap:16px;margin-bottom:40px}.controls>*{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:20px}.controls p{color:var(--muted);font-size:12px}
 label{color:var(--muted);font-size:12px;display:inline-block;margin:0 10px 8px 0}input,textarea,select{display:block;font:inherit;font-size:13px;background:var(--bg);color:#eff4eb;border:1px solid var(--line);border-radius:4px;padding:9px 10px;width:260px;max-width:100%}ul{list-style:none;padding:0;margin:10px 0 0;font-size:12px}li{padding:4px 0}li button{padding:3px 8px}
 @media(max-width:850px){.controls{grid-template-columns:1fr}}
+.status{display:inline-block}.blocked_injection{color:#ffad98;border-color:#a65f4c;white-space:normal}.alarm{border-left:3px solid #a65f4c;padding:4px 14px;margin:14px 0;font-size:13px}.alarm li{color:#ffcabb}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:10px 0}dt{color:var(--muted)}dd{margin:0;color:#eff4eb;overflow-wrap:anywhere}dd small{display:block;color:var(--muted);font-size:10px}

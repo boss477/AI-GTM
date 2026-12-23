@@ -2,7 +2,7 @@
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 def _names(value: str) -> tuple[str, ...]:
@@ -16,6 +16,16 @@ class Settings:
     daily_send_cap: int = 20
     recipient_allowlist: tuple[str, ...] = ()
     approval_ttl_minutes: int = 24 * 60
+    leads_file: str = ""
+    enrichment_providers: tuple[str, ...] = ()
+    enrichment_budget_usd: float = 1.0
+    lookup_cost_usd: float = 0.05
+    clay_webhook_url: str = field(default="", repr=False)
+    clay_webhook_token: str = field(default="", repr=False)
+    hunter_api_key: str = field(default="", repr=False)
+    model_base_url: str = ""
+    model_id: str = ""
+    model_api_key: str = field(default="", repr=False)
 
     def __post_init__(self) -> None:
         if self.send_mode not in ("dry_run", "live"):
@@ -25,7 +35,7 @@ class Settings:
 
     @property
     def external_calls(self) -> bool:
-        return self.send_mode == "live"
+        return bool(self.send_mode == "live" or self.enrichment_providers or self.model_base_url)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -36,4 +46,14 @@ class Settings:
             daily_send_cap=int(env.get("GTM_DAILY_SEND_CAP") or 20),
             recipient_allowlist=_names(env.get("GTM_RECIPIENT_ALLOWLIST", "")),
             approval_ttl_minutes=int(env.get("GTM_APPROVAL_TTL_MINUTES") or 24 * 60),
+            leads_file=env.get("GTM_LEADS_FILE", ""),
+            enrichment_providers=_names(env.get("GTM_ENRICHMENT_PROVIDERS", "")),
+            enrichment_budget_usd=float(env.get("GTM_ENRICHMENT_BUDGET_USD") or 1),
+            lookup_cost_usd=float(env.get("GTM_LOOKUP_COST_USD") or 0.05),
+            clay_webhook_url=env.get("CLAY_WEBHOOK_URL", ""),
+            clay_webhook_token=env.get("CLAY_WEBHOOK_TOKEN", ""),
+            hunter_api_key=env.get("HUNTER_API_KEY", ""),
+            model_base_url=env.get("GTM_MODEL_BASE_URL", ""),
+            model_id=env.get("GTM_MODEL_ID", ""),
+            model_api_key=env.get("GTM_MODEL_API_KEY", ""),
         )

@@ -2,7 +2,7 @@ const token = document.querySelector('meta[name="csrf-token"]').content;
 const $ = selector => document.querySelector(selector);
 const escapeHTML = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pretty = json => escapeHTML(JSON.stringify(JSON.parse(json), null, 2));
-const LABELS = {outcome_unknown: 'outcome unknown', dispatch_intent: 'dispatch intent', execution_started: 'execution started', late_result: 'late result'};
+const LABELS = {outcome_unknown: 'outcome unknown', dispatch_intent: 'dispatch intent', execution_started: 'execution started', late_result: 'late result', blocked_injection: 'blocked: possible prompt injection', clay_import: 'clay import'};
 const badge = status => `<span class="status ${escapeHTML(status)}">${escapeHTML(LABELS[status] || status)}</span>`;
 
 async function post(url, body) {
@@ -19,6 +19,7 @@ async function post(url, body) {
 function actions(p) {
   if (p.status === 'outcome_unknown') return `<p class="waiting">The provider never confirmed this message. Check its sent folder, then settle it. It is never retried automatically.</p>
     <div class="actions"><button data-id="${p.id}" data-settle="1">It was delivered</button><button data-id="${p.id}" data-settle="0">It was not</button></div>`;
+  if (p.status === 'blocked_injection') return `<div class="alarm"><b>Stopped before any agent read it.</b><ul>${JSON.parse(p.payload).blocked.map(b => `<li>${escapeHTML(b.company)}: ${escapeHTML(b.reason)}</li>`).join('')}</ul></div>`;
   const open = p.status === 'proposed' || p.status === 'approved';
   const decided = !['proposed', 'rejected'].includes(p.status);
   return `<div class="actions"><button data-id="${p.id}" data-action="approve" ${p.status !== 'proposed' ? 'disabled' : ''}>${decided ? '✓ Approved' : 'Approve plan'}</button>
@@ -32,14 +33,22 @@ function message(p) {
     <b>To: ${escapeHTML(m.recipient)}</b><b>${escapeHTML(m.subject)}</b><p>${escapeHTML(m.body)}</p></div>`;
 }
 
+function records(p) {
+  const result = p.result ? JSON.parse(p.result) : null;
+  if (!result || !result.records) return '';
+  return result.records.map(r => `<details><summary>${escapeHTML(r.company)} · ${Object.keys(r.fields).length} fields</summary><dl>${Object.entries(r.fields).map(([name, f]) =>
+    `<dt>${escapeHTML(name.replace('_', ' '))}</dt><dd>${escapeHTML(f.value)}<small>${escapeHTML(f.source)} · ${escapeHTML(f.observed_at)} · confidence ${Math.round(f.confidence * 100)}%</small></dd>`).join('')}</dl></details>`).join('');
+}
+
 function card(p) {
   return `<article class="plan">
-    <div class="plan-top"><span class="agent">${escapeHTML(p.kind)} AGENT</span>${badge(p.status)}</div>
+    <div class="plan-top"><span class="agent">${escapeHTML(LABELS[p.kind] || p.kind)} AGENT</span>${badge(p.status)}</div>
     <h3>${escapeHTML(p.title)}</h3><p class="plan-id">PLAN #${String(p.id).padStart(3, '0')} · INPUT LOCKED · ${escapeHTML(p.digest.slice(0, 12))}</p>
     ${p.kind === 'message' ? message(p) : ''}
     <details><summary>Inspect saved input</summary><pre>${pretty(p.payload)}</pre></details>
     ${actions(p)}
-    ${p.result ? `<details open><summary>Output</summary><pre>${pretty(p.result)}</pre>${p.kind === 'invoice' ? `<a href="/api/plans/${p.id}/invoice.pdf">Download invoice PDF ↗</a>` : ''}</details>` : '<p class="waiting">No output until you approve and execute.</p>'}
+    ${records(p)}
+    ${p.status === 'blocked_injection' ? '' : p.result ? `<details ${p.kind === 'enrich' ? '' : 'open'}><summary>Output</summary><pre>${pretty(p.result)}</pre>${p.kind === 'invoice' ? `<a href="/api/plans/${p.id}/invoice.pdf">Download invoice PDF ↗</a>` : ''}</details>` : '<p class="waiting">No output until you approve and execute.</p>'}
   </article>`;
 }
 

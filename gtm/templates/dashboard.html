@@ -18,7 +18,7 @@
     <div class="section-head"><h2>01 / Approval queue</h2><span>Inspect the input → approve → execute</span></div>
     <p id="message" role="status" aria-live="polite"></p>
     <section id="plans" aria-label="Approval queue"></section>
-    <div class="proposals"><span>Propose another fixture plan</span>{% for kind in kinds %}<button data-propose="{{ kind }}">+ {{ kind|title }}</button>{% endfor %}</div>
+    <div class="proposals"><span>Propose another plan</span>{% for kind, label in kinds.items() %}<button data-propose="{{ kind }}">+ {{ label }}</button>{% endfor %}</div>
     <div class="section-head"><h2>02 / Safety controls</h2><span>Checked again at the moment of execution</span></div>
     <section class="controls">
       <div><button id="pause" data-pause="1">Pause all sending</button><p id="limits"></p></div>
