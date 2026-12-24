@@ -15,6 +15,8 @@ All notable changes to this project are documented here. The format follows
 
 - The old dashboard now uses a `FLASK_SECRET_KEY` saved in `.env`; before, it was ignored.
 - The old dashboard and invoice pages no longer show raw error text to visitors.
+- The old dashboard's invoice button, which always failed, now says why it is off: that prototype emails
+  customers without approval.
 
 ### Fixed after review
 
