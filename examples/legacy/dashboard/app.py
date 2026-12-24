@@ -258,29 +258,14 @@ def run_strategist():
 
 @app.route("/create-invoice", methods=["POST"])
 def create_invoice_route():
-    order_id = request.form.get("order_id")
-    if not order_id:
-        return jsonify({"status": "error", "message": "Order ID is required"})
-
-    try:
-        path = os.path.join(os.path.dirname(__file__), "..", "invoice_system")
-        result = subprocess.run(
-            ["python", "manual_run.py", "create", order_id],
-            cwd=path,
-            capture_output=True,
-            text=True,
-        )
-
-        if "Invoice created successfully" in result.stdout:
-            return redirect(url_for("dashboard"))
-        else:
-            app.logger.error("Invoice creation failed: %s\n%s", result.stdout, result.stderr)
-            return jsonify(
-                {"status": "error", "message": "Invoice creation failed. See the server log."}
-            )
-    except Exception:
-        app.logger.exception("Request failed")
-        return jsonify({"status": "error", "message": "Request failed. See the server log."})
+    # examples/invoice_system emails the customer as soon as an invoice is created, with no approval.
+    return jsonify(
+        {
+            "status": "error",
+            "message": "Turned off: this prototype would email the customer without approval. "
+            "Use the main app for invoices.",
+        }
+    ), 410
 
 
 @app.route("/reset-dashboard", methods=["POST"])
