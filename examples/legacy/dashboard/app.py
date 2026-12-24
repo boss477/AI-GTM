@@ -263,7 +263,7 @@ def create_invoice_route():
         {
             "status": "error",
             "message": "Turned off: this prototype would email the customer without approval. "
-            "Use the main app for invoices, or run examples/invoice_system yourself.",
+            "Use the main app for invoices.",
         }
     ), 410
 
