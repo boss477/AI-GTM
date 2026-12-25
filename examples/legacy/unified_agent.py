@@ -22,8 +22,7 @@ Use your 'hunt_leads' tool to find new business prospects in a specific city and
 
 ## 🧾 SKILL: Invoice Agent
 Trigger words: "invoice", "order", "billing", "payment"
-Use your 'manage_invoice' tool to create documentation or check order status for specific order IDs.
-References for invoicing are in 'invoice_system/invoice_service.py'.
+Invoicing is turned off here. Call 'manage_invoice' and pass on its explanation. Never say an invoice was created or sent.
 
 ## 📌 Context
 - User Projects: Floor Plan Tool, Invoice System, Hunter Agent, Strategist Agent.
@@ -40,7 +39,7 @@ def get_unified_agent():
             timeout=120, # Increase timeout for local 9B model
             max_retries=3
         ),
-        description="Unified Strategist, Hunter, and Invoice Agent",
+        description="Unified Strategist and Hunter Agent",
         instructions=SYSTEM_PROMPT,
         tools=[UnifiedToolkit()],
         markdown=True
