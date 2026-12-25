@@ -40,7 +40,7 @@ class UnifiedToolkit(Toolkit):
             logger.error(f"Hunter error: {e}")
             return "Error hunting leads. See the log for details."
 
-    def manage_invoice(self, order_id: str) -> str:
+    def manage_invoice(self) -> str:
         """
         Explains that invoicing is turned off. Creates and sends nothing.
         """
