@@ -96,7 +96,7 @@ class StrategistTools(Toolkit):
                 try:
                     supabase_client.table("leads").update({"status": "FAILED"}).eq("id", lead_id).execute()
                 except: pass
-            return json.dumps({"company_name": company_name, "error": str(e)})
+            return json.dumps({"company_name": company_name, "error": "Enrichment failed. See the log for details."})
 
     def save_to_great_md(self, enriched_data_json: str):
         """
@@ -126,4 +126,5 @@ class StrategistTools(Toolkit):
             
             return "Strategy saved to great.md"
         except Exception as e:
-            return f"Error saving to file: {str(e)}"
+            logger.error(f"Error saving to file: {e}")
+            return "Error saving to file. See the log for details."

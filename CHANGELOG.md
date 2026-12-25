@@ -13,6 +13,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed in the archived examples
 
+- The old unified agent and its Telegram bot start again. Their invoice and photo-order features are off
+  because they emailed or invoiced people without approval.
 - The old dashboard now uses a `FLASK_SECRET_KEY` saved in `.env`; before, it was ignored.
 - The old dashboard and invoice pages no longer show raw error text to visitors.
 - The old dashboard's invoice button, which always failed, now says why it is off: that prototype emails
