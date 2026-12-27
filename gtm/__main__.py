@@ -51,7 +51,18 @@ def main(argv: list[str] | None = None) -> int:
     score = commands.add_parser("eval", help="run the offline evals")
     score.add_argument("--write", action="store_true", help="update docs/EVALS.md")
     score.add_argument("--check", action="store_true", help="fail if docs/EVALS.md is stale")
+    research = commands.add_parser("research-teardown", help="review fictional competitor notes")
+    research.add_argument("--deep-model", help="optional trusted local tool-calling model ID")
     args = parser.parse_args(argv)
+    if args.command == "research-teardown":
+        from gtm.research import run_fixture
+
+        try:
+            print(run_fixture(args.deep_model), end="")
+        except ValueError as exc:
+            print(f"Research stopped: {exc}")
+            return 2
+        return 0
     if args.command == "eval":
         return evals.main(args.write, args.check)
     if args.command in ("import-opengtm", "import-clay"):

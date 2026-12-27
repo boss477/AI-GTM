@@ -34,7 +34,7 @@ data, trigger a tool, or get something approved.
 
 **What limits the damage, whether or not an attack is detected**
 
-- Models get no tools. Untrusted text can influence wording, never call anything.
+- Models in the approval queue get no tools. Untrusted text can influence wording, never call anything.
 - The recipient comes from the lead record, never from model output.
 - Nothing leaves the machine without a person approving the exact text and destination.
 - Model replies must match a strict schema; anything else fails the plan.
@@ -57,6 +57,21 @@ data, trigger a tool, or get something approved.
 - The corpus was written by this project, so its results are not an independent benchmark.
 - Draft checks compare quotes, numbers and capitalized words with saved evidence. They are
   heuristics and cannot judge a model's other words, so model drafts are flagged. Read them before approving.
+
+## Optional fixture research
+
+The separate research-teardown CLI deliberately bypasses queue creation, not approval
+enforcement: it performs no side effects. The default uses no model. Its opt-in Deep
+Agents loop only reads bounded, guard-screened fictional fixture evidence via an in-memory
+tool and returns strict selections. It has no actual filesystem, shell, subagent,
+external integration, persistent memory or approval capabilities. A runtime tool
+allowlist and a four-call budget fail closed; citations are checked against saved notes
+before rendering, and invalid results fall back to the deterministic report.
+The optional model endpoint is loopback only, with proxy environment and redirects
+disabled, and LangSmith tracing disabled. A trusted local model server is required;
+the program cannot verify that a local process is not itself forwarding data elsewhere.
+Exact citation checks do not establish that a suggested criterion is semantically
+supported. The feature is not live research and is not wired to outbound actions.
 
 ## Reporting
 

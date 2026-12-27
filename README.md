@@ -299,3 +299,28 @@ Coverage XML is uploaded with each run. Pages deploys after those checks pass.
 all public branch heads passes the credential heuristic scan. Issuer-side rotation remains
 unverified, and GitHub pull-request refs/cached views still need owner-coordinated cleanup; see
 [SECURITY.md](SECURITY.md). A clean branch history does not revoke old credentials.
+
+## Optional local Deep Agents research
+
+The existing deterministic fixture teardown can be run independently of the approval queue:
+
+```bash
+python -m gtm research-teardown
+```
+
+On Python 3.11+ install the research extra and use a trusted local, tool-calling model
+already served at 127.0.0.1:11434 (do not use a proxy to a hosted model):
+
+```bash
+python -m pip install -e '.[research]'
+python -m gtm research-teardown --deep-model YOUR_LOCAL_MODEL_ID
+```
+
+This optional loop reads only the bundled fictional market notes through an immutable
+in-memory evidence tool. It has no shell, filesystem, delegate, browser, CRM or sending
+tools, no persistent memory or checkpointer, and tracing is disabled. Four model calls
+maximum; the output must select distinct note IDs with exact quotes and existing criteria.
+The original report is retained on invalid results, provider failure or missing SDK.
+The added criteria are suggestions for research, not verified semantic matches or market
+claims. The local model's quality depends on your own validation. This workflow does not
+write to the queue, modify approvals or send anything.
