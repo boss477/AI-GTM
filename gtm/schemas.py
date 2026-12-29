@@ -213,3 +213,8 @@ class Suppression(Strict):
 
 class Unsuppression(Strict):
     address: Address
+
+
+class Resume(Strict):
+    address: Address
+    mode: Mode

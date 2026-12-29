@@ -169,8 +169,8 @@ def check_arguments(schema: dict[str, Any], arguments: dict[str, str]) -> None:
         raise Rejected(f"The tool's inputs changed ({names}); update the connector")
 
 
-def receipt(result: dict[str, Any]) -> dict[str, str]:
-    """Keep only identifiers. Provider replies can hold personal data."""
+def tool_data(result: dict[str, Any]) -> dict[str, Any]:
+    """Unwrap what a Composio tool returned, or raise if it reported a problem."""
     data: Any = None
     for item in result.get("content", []):
         if item.get("type") == "text":
@@ -185,8 +185,12 @@ def receipt(result: dict[str, Any]) -> dict[str, str]:
     inner = data.get("data", data) if isinstance(data, dict) else {}
     if isinstance(inner, dict) and isinstance(inner.get("response_data"), dict):
         inner = inner["response_data"]
-    if not isinstance(inner, dict):
-        return {}
+    return inner if isinstance(inner, dict) else {}
+
+
+def receipt(result: dict[str, Any]) -> dict[str, str]:
+    """Keep only identifiers. Provider replies can hold personal data."""
+    inner = tool_data(result)
     return {key: str(inner[key])[:100] for key in RECEIPT_KEYS if inner.get(key)}
 
 
