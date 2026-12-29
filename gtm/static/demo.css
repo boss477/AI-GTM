@@ -16,3 +16,4 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:10px 0}dt{col
 .section-head{margin-top:40px}.plan{min-width:0}
 [hidden]{display:none!important}
 #plans{align-items:start}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:24px 0}.toolbar small{color:var(--muted)}.toolbar [aria-pressed=true]{border-color:var(--green);color:var(--green)}

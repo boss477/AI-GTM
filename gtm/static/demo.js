@@ -1,26 +1,9 @@
-const token = document.querySelector('meta[name="csrf-token"]').content;
-const $ = selector => document.querySelector(selector);
-const escapeHTML = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const pretty = json => escapeHTML(JSON.stringify(JSON.parse(json), null, 2));
-const LABELS = {outcome_unknown: 'outcome unknown', dispatch_intent: 'dispatch intent', execution_started: 'execution started', late_result: 'late result', blocked_injection: 'blocked: possible prompt injection', clay_import: 'clay import', opengtm_import: 'OpenGTM import', dry_run: 'dry run'};
 const WAITING = {
   proposed: 'No output until you approve and execute.', approved: 'Approved. Execute it to see the output.',
   dispatching: 'In progress.', failed: 'Nothing was delivered. Propose a new plan to try again.',
   expired: 'The approval no longer applies. Propose a new plan.', rejected: 'Rejected. The reason is in the decision trail.',
   superseded: 'Replaced by an edited plan.'
 };
-const badge = status => `<span class="status ${escapeHTML(status)}">${escapeHTML(LABELS[status] || status)}</span>`;
-
-async function post(url, body) {
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {'X-CSRF-Token': token, ...(body ? {'Content-Type': 'application/json'} : {})},
-    ...(body ? {body: JSON.stringify(body)} : {})
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'Request failed');
-  return result;
-}
 
 function actions(p, state) {
   if (p.status === 'outcome_unknown') return `<p class="waiting">The provider never confirmed this message. Check its sent folder, then settle it. It is never retried automatically.</p>
@@ -51,9 +34,11 @@ function message(p, state) {
   const done = state.outcomes.filter(o => o.plan_id === p.id).map(o => o.outcome);
   const outcome = p.status !== 'executed' ? '' : `<div class="actions outcome"><small>What happened next?</small>${['replied', 'meeting', 'bounced', 'unsubscribed'].map(o =>
     `<button data-id="${p.id}" data-outcome="${o}" ${done.includes(o) ? 'disabled' : ''}>${done.includes(o) ? '✓ ' : ''}${o}</button>`).join('')}</div>`;
+  const waiting = p.status === 'proposed' || p.status === 'approved';
+  const stopped = waiting && m.connector === 'gmail' && m.mode === state.controls.send_mode && state.answered.includes(m.recipient.toLowerCase());
   return `<div class="letter"><small>${m.mode === 'live' ? 'LIVE' : 'DRY RUN'} · ${escapeHTML(m.connector)} · account ${escapeHTML(m.account)}</small>
     <b>To: ${escapeHTML(m.recipient)}</b><b>${escapeHTML(m.subject)}</b><p>${escapeHTML(m.body)}</p></div>
-    ${(m.flags || []).map(f => `<p class="flag">⚠ ${escapeHTML(f)}</p>`).join('')}${changes(p, m, state.plans)}
+    ${(m.flags || []).map(f => `<p class="flag">⚠ ${escapeHTML(f)}</p>`).join('')}${stopped ? '<p class="flag">✋ They answered, so this will not send. Manage this on the <a href="/results">results page</a>.</p>' : ''}${changes(p, m, state.plans)}
     ${(m.evidence || []).length ? `<details><summary>Evidence · ${m.evidence.length}</summary><dl>${m.evidence.map(e =>
       `<dt>${escapeHTML(e.field)}</dt><dd>${escapeHTML(e.quote)}<small>${escapeHTML([e.source, e.observed_at, `confidence ${Math.round(e.confidence * 100)}%`].filter(Boolean).join(' · '))}</small></dd>`).join('')}</dl></details>` : ''}
     <form class="edit" data-revise="${p.id}" hidden><label>Subject <input name="subject" required maxlength="300" value="${escapeHTML(m.subject)}"></label><label>Message <textarea name="body" required maxlength="5000" rows="10">${escapeHTML(m.body)}</textarea></label><button>Save as a new plan</button></form>${outcome}`;
@@ -117,7 +102,6 @@ async function refresh() {
   $('#mode').textContent = controls.send_mode === 'live' ? '● LIVE SENDING ENABLED' : '● DRY-RUN';
   $('#plans').innerHTML = state.plans.map(p => card(p, state)).join('');
   $('#ranking').innerHTML = ranking(state.plans);
-  $('#learning').innerHTML = state.learning.map(l => `<tr><td>${escapeHTML(l.signal)}</td><td>${l.mode === 'live' ? 'live' : 'dry run'}</td>${['executed', 'replied', 'meeting', 'bounced', 'unsubscribed', 'rejected'].map(k => `<td>${l[k]}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="8">No messages yet. Prepare one from an outreach draft.</td></tr>';
   $('#pause').textContent = controls.paused ? 'Resume sending' : 'Pause all sending';
   $('#pause').dataset.pause = controls.paused ? '0' : '1';
   $('#pause').disabled = controls.paused_by_environment;
@@ -148,15 +132,7 @@ async function act(button) {
   return action === 'approve' ? 'Approval recorded. You can now execute this saved plan.' : 'Execution recorded. Inspect the output and audit trail.';
 }
 
-async function run(work, controls) {
-  controls.forEach(c => { c.disabled = true; });
-  try { $('#message').textContent = await work(); }
-  catch (error) { showError(error); }
-  finally {
-    controls.forEach(c => { c.disabled = false; });
-    await refresh().catch(showError);
-  }
-}
+const run = (work, controls) => perform(work, controls, refresh);
 document.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (button?.dataset.edit) {
@@ -185,5 +161,4 @@ document.addEventListener('submit', event => {
     return `Saved as plan #${made.id}. The edit needs its own approval.`;
   }, [form.querySelector('button')]);
 });
-function showError(error) { $('#message').textContent = error.message; }
 refresh().catch(showError);

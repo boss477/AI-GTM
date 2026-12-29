@@ -41,9 +41,11 @@ from gtm.enrichment import (
 from gtm.guard import screen
 from gtm.http import Transport, request
 from gtm.icp import rank
+from gtm.inbox import ComposioInbox, Finding, Inbox
 from gtm.invoices import generate_invoice
 from gtm.model import ModelClient
 from gtm.outreach import draft_all
+from gtm.results import ANSWERED, summarize
 from gtm.schemas import ConnectorName, EnrichedLead, Evidence, IcpConfig, Market, Message, Offer
 from gtm.teardown import teardown
 
@@ -86,10 +88,14 @@ REVIEWER_EVENTS = frozenset(
         "resumed",
         "suppressed",
         "unsuppressed",
+        "followups_resumed",
     }
 )
 SHARED_MAILBOXES = frozenset({"hello", "info", "team", "sales", "contact", "support", "admin"})
 STALE_DISPATCH_SECONDS = 300
+# One check looks up this many people, least recently checked first, among recent sends.
+REPLY_BATCH = 20
+REPLY_WINDOW_SECONDS = 60 * 86400
 GENESIS = "0" * 64
 
 
@@ -132,12 +138,15 @@ class Queue:
         dispatcher: Dispatcher | None = None,
         now: Callable[[], float] = time.time,
         transport: Transport = request,
+        inbox: Inbox | None = None,
     ) -> None:
         self.path = path
         self.settings = settings or Settings()
         self.dispatcher = dispatcher or NoLiveConnector()
         if dispatcher is None and self.settings.composio_mcp_url:
             self.dispatcher = ComposioDispatcher(self.settings, transport)
+            inbox = inbox or ComposioInbox(self.settings, transport)
+        self.inbox = inbox
         self.now = now
         self.providers = build_providers(self.settings, transport)
         self.model = (
@@ -182,6 +191,13 @@ class Queue:
                 CREATE TABLE IF NOT EXISTS outcomes (
                     plan_id INTEGER NOT NULL REFERENCES plans(id), outcome TEXT NOT NULL,
                     PRIMARY KEY (plan_id, outcome)
+                );
+                CREATE TABLE IF NOT EXISTS reply_checks (
+                    address TEXT PRIMARY KEY, checked_at REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS followups_resumed (
+                    address TEXT NOT NULL, mode TEXT NOT NULL, resumed_at REAL NOT NULL,
+                    PRIMARY KEY (address, mode)
                 );
                 CREATE TABLE IF NOT EXISTS controls (name TEXT PRIMARY KEY, value TEXT NOT NULL);
                 CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit
@@ -523,8 +539,172 @@ class Queue:
             ).rowcount:
                 raise GateError("That outcome is already recorded")
             self.log(db, plan_id, "outcome", outcome)
+            message = json.loads(row["payload"])
+            if outcome in ANSWERED and message["connector"] == "gmail":
+                self._stop_again(db, message["recipient"], message["mode"])
             if outcome in ("bounced", "unsubscribed"):
-                self._suppress(db, plan_id, json.loads(row["payload"])["recipient"], outcome)
+                self._suppress(db, plan_id, message["recipient"], outcome)
+
+    # --- replies ---------------------------------------------------------------------
+
+    @staticmethod
+    def _emails(db: sqlite3.Connection, mode: str) -> list[dict[str, Any]]:
+        """Emails that were sent (or practised, in dry-run mode), oldest first."""
+        outcomes: dict[int, set[str]] = {}
+        for row in db.execute("SELECT * FROM outcomes"):
+            outcomes.setdefault(row["plan_id"], set()).add(row["outcome"])
+        emails = []
+        for row in db.execute(
+            "SELECT p.id,p.payload,o.started_at FROM plans p JOIN outbox o ON o.plan_id=p.id "
+            "WHERE p.kind='message' AND p.status='executed' AND o.mode=? "
+            "ORDER BY o.started_at,p.id",
+            (mode,),
+        ):
+            message = json.loads(row["payload"])
+            if message["connector"] == "gmail":
+                emails.append(
+                    {
+                        "plan_id": row["id"],
+                        "sent_at": row["started_at"],
+                        **{key: message[key] for key in ("recipient", "subject")},
+                        "company": message.get("company", ""),
+                        "outcomes": outcomes.get(row["id"], set()),
+                    }
+                )
+        return emails
+
+    @classmethod
+    def _answered(cls, db: sqlite3.Connection, mode: str) -> set[str]:
+        """People whose answer stops further email. Practice answers never stop live email."""
+        resumed = {
+            row["address"]
+            for row in db.execute("SELECT address FROM followups_resumed WHERE mode=?", (mode,))
+        }
+        answered = {
+            email["recipient"].lower()
+            for email in cls._emails(db, mode)
+            if ANSWERED & email["outcomes"]
+        }
+        return answered - resumed
+
+    @staticmethod
+    def _stop_again(db: sqlite3.Connection, address: str, mode: str) -> None:
+        db.execute(
+            "DELETE FROM followups_resumed WHERE address=? AND mode=?", (address.lower(), mode)
+        )
+
+    def resume_followups(self, address: str, mode: str) -> None:
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            address = address.lower()
+            if address not in self._answered(db, mode):
+                raise NotFound("Follow-ups to this address are not stopped")
+            db.execute("INSERT INTO followups_resumed VALUES(?,?,?)", (address, mode, self.now()))
+            self.log(db, 0, "followups_resumed", f"{address} ({mode})")
+
+    def _to_check(self, db: sqlite3.Connection) -> dict[str, tuple[float, list[dict[str, Any]]]]:
+        """Live recipients still waiting for an answer: when to search from, and their emails."""
+        people: dict[str, list[dict[str, Any]]] = {}
+        for email in self._emails(db, "live"):
+            people.setdefault(email["recipient"].lower(), []).append(email)
+        closed, stop = self._answered(db, "live"), self._suppressed(db)
+        resumed = dict(
+            db.execute(
+                "SELECT address,resumed_at FROM followups_resumed WHERE mode='live'"
+            ).fetchall()
+        )
+        return {
+            address: (resumed.get(address, emails[0]["sent_at"]), emails)
+            for address, emails in people.items()
+            if address not in closed and not matches(address, stop)
+        }
+
+    def check_replies(self, only: str | None = None) -> dict[str, int]:
+        """Search the connected inbox for answers and bounces. No lock is held meanwhile."""
+        if self.inbox is None:
+            raise GateError("No inbox is connected. Record outcomes on each message instead")
+        with closing(self.connect()) as db, db:
+            people = self._to_check(db)
+            checked = dict(db.execute("SELECT address,checked_at FROM reply_checks").fetchall())
+        if only is not None:
+            due = [only] if only in people else []
+        else:
+            recent = self.now() - REPLY_WINDOW_SECONDS
+            due = [a for a, (_, emails) in people.items() if emails[-1]["sent_at"] > recent]
+            due.sort(key=lambda address: checked.get(address, 0.0))
+        found = {"checked": 0, "replied": 0, "bounced": 0, "failed": 0}
+        problem = ""
+        for address in due[:REPLY_BATCH]:
+            since, emails = people[address]
+            try:
+                finding = self.inbox.find(address, since)
+            except Exception as exc:
+                # One unreadable answer must not hide the rest; an unreachable inbox ends the check.
+                found["failed"] += 1
+                problem = str(exc) if isinstance(exc, Rejected) else type(exc).__name__
+                if isinstance(exc, OSError):
+                    break
+                continue
+            self._record_finding(address, emails, finding)
+            found["checked"] += 1
+            if finding:
+                found[finding.outcome] += 1
+        if problem and not found["checked"]:
+            raise GateError(f"Could not check for replies: {problem}")
+        found["not_checked"] = len(due) - found["checked"] - found["failed"]
+        return found
+
+    def _record_finding(
+        self, address: str, emails: list[dict[str, Any]], finding: Finding | None
+    ) -> None:
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("INSERT OR REPLACE INTO reply_checks VALUES(?,?)", (address, self.now()))
+            if finding is None:
+                return
+            # Credit the last email sent before the answer arrived.
+            before = [e for e in emails if finding.at is None or e["sent_at"] <= finding.at]
+            plan_id = (before or emails[:1])[-1]["plan_id"]
+            new = db.execute(
+                "INSERT OR IGNORE INTO outcomes VALUES(?,?)", (plan_id, finding.outcome)
+            ).rowcount
+            if finding.outcome == "bounced" and not new:
+                return  # already handled; the address may have been allowed again since
+            self.log(db, plan_id, "outcome_detected", f"{finding.outcome}, seen in the inbox")
+            if finding.outcome == "replied":
+                self._stop_again(db, address, "live")
+            else:
+                self._suppress(db, plan_id, address, "bounced", "auto_suppressed")
+
+    def _check_before_follow_up(self, plan_id: int) -> None:
+        """Look for an answer just before emailing someone again. If that fails, do not send."""
+        if self.inbox is None or self.settings.send_mode != "live":
+            return
+        with closing(self.connect()) as db, db:
+            row = self._plan(db, plan_id)
+            if row["kind"] != "message" or row["status"] != "approved" or self._paused(db):
+                return
+            message = json.loads(row["payload"])
+        if (message["connector"], message["mode"]) == ("gmail", "live"):
+            try:
+                self.check_replies(message["recipient"].lower())
+            except GateError as exc:
+                error = f"{exc}. The follow-up was not sent"
+                with closing(self.connect()) as db, db:
+                    self.log(db, plan_id, "blocked", error)
+                raise GateError(error) from None
+
+    def results(self) -> dict[str, Any]:
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN")
+            last = db.execute("SELECT MAX(checked_at) FROM reply_checks").fetchone()[0]
+            return {
+                **{mode: summarize(self._emails(db, mode)) for mode in ("live", "dry_run")},
+                "signals": self._learning(db),
+                "answered": {m: sorted(self._answered(db, m)) for m in ("live", "dry_run")},
+                "inbox_connected": self.inbox is not None,
+                "last_checked": last,
+            }
 
     @staticmethod
     def _learning(db: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -584,7 +764,7 @@ class Queue:
                     dict(row) for row in db.execute("SELECT * FROM suppressions ORDER BY address")
                 ],
                 "outcomes": [dict(row) for row in db.execute("SELECT * FROM outcomes")],
-                "learning": self._learning(db),
+                "answered": sorted(self._answered(db, self.settings.send_mode)),
                 "connectors": [
                     {
                         "name": name,
@@ -640,10 +820,17 @@ class Queue:
             db.execute("BEGIN IMMEDIATE")
             self._suppress(db, 0, address, reason)
 
-    def _suppress(self, db: sqlite3.Connection, plan_id: int, address: str, reason: str) -> None:
+    def _suppress(
+        self,
+        db: sqlite3.Connection,
+        plan_id: int,
+        address: str,
+        reason: str,
+        event: str = "suppressed",
+    ) -> None:
         address = address.strip().lower()
         db.execute("INSERT OR REPLACE INTO suppressions VALUES(?,?)", (address, reason))
-        self.log(db, plan_id, "suppressed", f"{address}: {reason}")
+        self.log(db, plan_id, event, f"{address}: {reason}")
 
     def unsuppress(self, address: str) -> None:
         address = address.strip().lower()
@@ -664,6 +851,8 @@ class Queue:
         return row
 
     def transition(self, plan_id: int, action: str) -> None:
+        if action == "execute":
+            self._check_before_follow_up(plan_id)
         error: str | None = None
         job: tuple[str, Any, str] | None = None
         with closing(self.connect()) as db, db:
@@ -779,6 +968,9 @@ class Queue:
             return "The connected account changed since approval; propose a new plan"
         if matches(message.recipient, self._suppressed(db)):
             return "Recipient is on the suppression list"
+        if message.connector == "gmail":
+            if message.recipient.lower() in self._answered(db, message.mode):
+                return "This person already answered, so follow-ups are stopped"
         if message.mode == "live":
             allowed = set(self.settings.recipient_allowlist)
             if "*" not in allowed and not matches(message.recipient, allowed):

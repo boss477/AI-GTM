@@ -110,6 +110,9 @@ element. Bodies are JSON with a strict schema.
 | `POST /api/plans/<id>/revise` | `{"subject": "...", "body": "..."}` |
 | `POST /api/plans/<id>/resolve` | `{"delivered": true}` |
 | `POST /api/plans/<id>/outcome` | `{"outcome": "replied"}`, or `meeting`, `bounced`, `unsubscribed` |
+| `GET /api/results` | |
+| `POST /api/replies/check` | none |
+| `POST /api/followups/resume` | `{"address": "...", "mode": "live"}`, or `dry_run` |
 | `POST /api/controls` | `{"paused": true}` |
 | `POST /api/suppressions`, `/api/suppressions/remove` | `{"address": "...", "reason": "..."}`; remove takes only `address` |
 | `GET /api/plans/<id>/invoice.pdf`, `/report.md` | |
@@ -155,13 +158,13 @@ input (SHA-256) for 24 hours by default. Changing `GTM_SEND_MODE` never turns a 
 To send for real:
 
 1. In [Composio](https://docs.composio.dev/docs/sessions-via-mcp), connect your accounts and create a
-   session limited to the tools above. Use the direct-tools preset so they are listed by name:
+   session limited to the tools above and `GMAIL_FETCH_EMAILS`, which finds replies. Use the direct-tools preset so they are listed by name:
 
    ```sh
    curl -s https://backend.composio.dev/api/v3.1/tool_router/session \
      -H "x-api-key: $COMPOSIO_API_KEY" -H "Content-Type: application/json" -d '{
        "user_id": "me", "toolkits": {"enable": ["gmail", "slack", "hubspot"]},
-       "tools": {"gmail": {"enable": ["GMAIL_SEND_EMAIL"]},
+       "tools": {"gmail": {"enable": ["GMAIL_SEND_EMAIL", "GMAIL_FETCH_EMAILS"]},
                  "slack": {"enable": ["SLACK_SEND_MESSAGE"]},
                  "hubspot": {"enable": ["HUBSPOT_CREATE_CONTACT"]}},
        "manage_connections": {"enable": false}, "workbench": {"enable": false},
@@ -233,8 +236,16 @@ and run `python -m gtm import-clay export.csv`, then approve the import in the d
    capitalized names are rejected.
 4. **Prepare message** turns one draft into a plan. You can edit it, which shows what changed and
    needs a fresh approval. Then approve and execute it: a dry run by default.
-5. **Record what happened.** Replies and meetings are counted by signal type, and an unsubscribe or
-   bounce suppresses the address.
+5. **Follow up until they answer.** A reply or meeting stops further email to that person, even if a
+   follow-up is already approved. An unsubscribe or bounce suppresses the address.
+6. **See results.** The [results page](http://127.0.0.1:5000/results) shows how many first emails and
+   follow-ups were answered, by signal and one by one. Dry runs are kept apart from live email.
+
+You can mark what happened on each message yourself. With Composio connected, **Check for replies** on
+the results page looks in your Gmail inbox, and the app looks again just before each live follow-up. If
+that look fails, the follow-up is not sent. There is no background checking. Automatic replies are
+ignored, answers from a different address are missed, and any other new email from the person counts as
+an answer. If one is wrong, press **Allow follow-ups again**. Dry-run outcomes never affect live email.
 
 **Teardown** compares competitors from dated, sourced notes and exports Markdown.
 

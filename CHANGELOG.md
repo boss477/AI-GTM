@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Follow-ups stop once someone answers. Mark a reply yourself, or let the app find replies and bounces in
+  Gmail through Composio. It also looks just before each live follow-up and does not send if it cannot.
+  Existing Composio sessions need `GMAIL_FETCH_EMAILS` enabled, or live follow-ups are refused.
+- A results page showing which emails get answers. It replaces "What is working" on the dashboard, and
+  `/api/results` replaces `learning` in `/api/state`.
 - OpenGTM, an open-source, self-hosted alternative to Clay, as an enrichment provider, and
   `python -m gtm import-opengtm FILE` to propose its finished workbook for approval. Enrichment and
   outreach plans approved but not yet executed must be proposed again after upgrading.

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf }}">
+  <title>AI-GTM · Results</title>
+  <link rel="stylesheet" href="/static/demo.css">
+  <script src="/static/common.js" defer></script>
+  <script src="/static/results.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="/">AI<span>↗</span>GTM</a><a href="/">Approval queue</a><span>LOCAL WORKSPACE / 01</span></header>
+  <main>
+    <h1>Which messages get replies.</h1>
+    <p class="intro">Follow-ups to a person stop once they answer.</p>
+    <div class="toolbar"><button id="check">Check for replies</button><button data-mode="live">Live</button><button data-mode="dry_run">Dry runs</button><small id="checked"></small></div>
+    <p id="message" role="status" aria-live="polite"></p>
+    <p id="practice" class="flag" hidden>Dry runs reached nobody. Outcomes here are only practice.</p>
+    <section class="metrics"><div><strong id="sent">0</strong> sent</div><div><strong id="answered">0</strong> answered</div><div><strong id="meeting">0</strong> meetings</div><div><strong id="bounced">0</strong> bounced</div></section>
+    <div class="section-head"><h2>By place in the sequence</h2><span>Small numbers can mislead</span></div>
+    <section class="trail"><table><thead><tr><th>EMAIL</th><th>SENT</th><th>ANSWERED</th><th>RATE</th><th>BOUNCED</th><th>UNSUBSCRIBED</th></tr></thead><tbody id="positions"></tbody></table></section>
+    <div class="section-head"><h2>By signal</h2><span>What made you write to them</span></div>
+    <section class="trail"><table><thead><tr><th>SIGNAL</th><th>SENT</th><th>REPLIED</th><th>MEETING</th><th>BOUNCED</th><th>UNSUBSCRIBED</th><th>REJECTED BY YOU</th></tr></thead><tbody id="signals"></tbody></table></section>
+    <div class="section-head"><h2>Every email</h2><span>Newest first</span></div>
+    <section class="trail"><table><thead><tr><th>EMAIL</th><th>TO</th><th>SENT</th><th>RESULT</th></tr></thead><tbody id="messages"></tbody></table></section>
+    <div class="section-head"><h2>Follow-ups stopped</h2><span>These people answered</span></div>
+    <ul id="stopped"></ul>
+  </main>
+</body>
+</html>

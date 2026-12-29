@@ -5,10 +5,11 @@
   <meta name="csrf-token" content="{{ csrf }}">
   <title>AI-GTM · Approval workbench</title>
   <link rel="stylesheet" href="/static/demo.css">
+  <script src="/static/common.js" defer></script>
   <script src="/static/demo.js" defer></script>
 </head>
 <body>
-  <header><a class="brand" href="/">AI<span>↗</span>GTM</a><span class="pill"><span id="mode">● DRY-RUN</span></span><span>LOCAL WORKSPACE / 01</span></header>
+  <header><a class="brand" href="/">AI<span>↗</span>GTM</a><span class="pill"><span id="mode">● DRY-RUN</span></span><a href="/results">Results</a><span>LOCAL WORKSPACE / 01</span></header>
   <main>
     <div class="eyebrow">RESEARCH → PLAN → APPROVE → EXECUTE</div>
     <h1>Good strategy needs<br>a human green light.</h1>
@@ -21,14 +22,12 @@
     <div class="proposals"><span>Propose another plan</span>{% for kind, label in kinds.items() %}<button data-propose="{{ kind }}">+ {{ label }}</button>{% endfor %}</div>
     <div class="section-head"><h2>02 / Lead ranking</h2><span>Every point has a reason · unknown data scores zero</span></div>
     <section id="ranking"></section>
-    <div class="section-head"><h2>03 / What is working</h2><span>Counts by signal type · dry runs reached nobody</span></div>
-    <section class="trail"><table><thead><tr><th>SIGNAL</th><th>MODE</th><th>EXECUTED</th><th>REPLIED</th><th>MEETING</th><th>BOUNCED</th><th>UNSUBSCRIBED</th><th>REJECTED</th></tr></thead><tbody id="learning"></tbody></table></section>
-    <div class="section-head"><h2>04 / Safety controls</h2><span>Checked again at the moment of execution</span></div>
+    <div class="section-head"><h2>03 / Safety controls</h2><span>Checked again at the moment of execution</span></div>
     <section class="controls">
       <div><button id="pause" data-pause="1">Pause all sending</button><p id="limits"></p><ul id="connectors"></ul></div>
       <form id="suppress"><label>Never contact <input name="address" required maxlength="254" placeholder="person@company.example or @company.example"></label><label>Reason <input name="reason" required maxlength="300" placeholder="Opted out"></label><button>Suppress</button><ul id="suppressions"></ul></form>
     </section>
-    <div class="section-head"><h2>05 / Decision trail</h2><span><span id="chain"></span> · UTC timestamps</span></div>
+    <div class="section-head"><h2>04 / Decision trail</h2><span><span id="chain"></span> · UTC timestamps</span></div>
     <section class="trail"><table><thead><tr><th>EVENT</th><th>PLAN</th><th>ACTOR</th><th>UTC / DETAIL</th></tr></thead><tbody id="audit"></tbody></table></section>
     <footer>Approval is an explicit local action. This demo has no authentication; keep it on localhost.<br>Live services are used only when you configure them.</footer>
   </main>

@@ -266,7 +266,7 @@ def test_outcomes_feed_learning_and_suppression(tmp_path):
     queue.reject(message_from_draft(queue), "wrong person")
     state = queue.snapshot()
     assert state["suppressions"][0]["address"] == "buyer@northstar.example"
-    expansion = next(row for row in state["learning"] if row["signal"] == "expansion")
+    expansion = next(row for row in queue.results()["signals"] if row["signal"] == "expansion")
     assert expansion["mode"] == "dry_run"
     assert (expansion["executed"], expansion["replied"], expansion["unsubscribed"]) == (1, 1, 1)
 

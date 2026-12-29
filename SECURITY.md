@@ -23,8 +23,12 @@ by comparing against a head hash you saved elsewhere (`--head`).
 Messages are dry-run unless `GTM_SEND_MODE=live`. Live sends also need an allowlisted recipient that
 is not suppressed, room under the daily cap, and the kill switch off, all checked when the plan is
 executed. An approval is also tied to one Composio session URL and account label; it cannot detect a
-different mailbox being connected to that same session. Only three fixed Composio tools can be
-called, and the API key is only sent to `composio.dev`. The intent is committed before sending. An uncertain result is never retried.
+different mailbox being connected to that same session. Only three fixed Composio tools can send or create anything, and the API key is only sent to `composio.dev`. The intent is committed before sending. An uncertain result is never retried.
+
+A fourth tool, `GMAIL_FETCH_EMAILS`, reads the connected inbox when you press **Check for replies** and
+before a live follow-up. This read has no approval step of its own. It searches only for people you
+already emailed. Composio may return whole messages; the app uses the sender, subject and time, and stores
+only the outcome and when each address was last checked, never message contents. A sender address can be forged, which could stop follow-ups but never send one.
 
 ## Threat model: untrusted text
 

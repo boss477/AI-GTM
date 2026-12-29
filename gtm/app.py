@@ -15,6 +15,7 @@ from gtm.schemas import (
     DraftChoice,
     Outcome,
     Rejection,
+    Resume,
     Revision,
     Settlement,
     Suppression,
@@ -97,6 +98,27 @@ def create_app(
             mode="live" if settings.external_calls else "fixture",
             external_calls=settings.external_calls,
         )
+
+    @app.get("/results")
+    def results_page() -> str:
+        session.setdefault("csrf", secrets.token_hex(32))
+        return render_template("results.html", csrf=session["csrf"])
+
+    @app.get("/api/results")
+    def results() -> Response:
+        return jsonify(queue.results())
+
+    @app.post("/api/replies/check")
+    def check_replies() -> tuple[Response, int]:
+        if request.get_data():
+            return jsonify(error="This action takes no body"), 400
+        return jsonify(queue.check_replies()), 200
+
+    @app.post("/api/followups/resume")
+    def resume_followups() -> Response:
+        body = parse(Resume)
+        queue.resume_followups(body.address, body.mode)
+        return jsonify(status="ok")
 
     @app.get("/api/state")
     def state() -> Response:
