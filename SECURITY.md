@@ -28,7 +28,7 @@ different mailbox being connected to that same session. Only three fixed Composi
 A fourth tool, `GMAIL_FETCH_EMAILS`, reads the connected inbox when you press **Check for replies** and
 before a live follow-up. This read has no approval step of its own. It searches only for people you
 already emailed. Composio may return whole messages; the app uses the sender, subject and time, and stores
-only the outcome. A sender address can be forged, which could stop follow-ups but never send one.
+only the outcome and when each address was last checked, never message contents. A sender address can be forged, which could stop follow-ups but never send one.
 
 ## Threat model: untrusted text
 

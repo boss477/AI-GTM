@@ -20,7 +20,9 @@ TOOL = "GMAIL_FETCH_EMAILS"
 MAX_RESULTS = 25
 PLAIN_ADDRESS = re.compile(r"[\w.+%-]+@[\w-]+(\.[\w-]+)+")  # nothing that could alter a search
 AUTOMATIC = re.compile(
-    r"\s*(auto(matic|mated)?[ -]?(reply|response|antwort)|auto:|out of (the )?office|ooo\b)", re.I
+    r"\s*((re|fwd?):\s*)*"
+    r"(auto(matic|mated)?[ -]?(reply|response|antwort)|auto:|out of (the )?office|ooo\b)",
+    re.I,
 )
 FAILURE = re.compile(r"fail|undeliver|returned to sender|rejected", re.I)
 DELAY = re.compile(r"delay|temporar", re.I)

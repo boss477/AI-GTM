@@ -129,6 +129,18 @@ def test_an_answer_does_not_stop_team_messages(tmp_path):
     execute(queue, queue.propose_message(source, 0, 0, "slack"))
 
 
+def test_a_crm_outcome_does_not_undo_a_resume(tmp_path):
+    settings = Settings(connectors=("gmail", "hubspot"))
+    queue, _, _ = build(tmp_path, settings=settings)
+    source = outreach(queue)
+    queue.record_outcome(send(queue, source), "replied")
+    contact = queue.propose_message(source, 0, 0, "hubspot")
+    execute(queue, contact)
+    queue.resume_followups(BUYER, "dry_run")
+    queue.record_outcome(contact, "replied")
+    send(queue, source, step=1)
+
+
 # --- checking the inbox ---------------------------------------------------------------
 
 
@@ -257,6 +269,14 @@ def test_an_unreachable_inbox_stops_the_check(tmp_path):
     assert len(inbox.asked) == 1
 
 
+def test_people_left_over_after_a_failure_are_counted(tmp_path):
+    inbox = Mailbox(p1=TimeoutError())
+    queue, _, _ = build(tmp_path, inbox)
+    seed(queue, 4)
+    found = queue.check_replies()
+    assert (found["checked"], found["failed"], found["not_checked"]) == (1, 1, 2)
+
+
 def test_old_email_is_not_checked(tmp_path):
     queue, _, _ = build(tmp_path, Mailbox())
     seed(queue, 1, REPLY_WINDOW_SECONDS + 1)
@@ -307,6 +327,7 @@ def test_finds_the_first_answer():
         mail("buyer@northstar.example.evil.example"),
         mail(subject="Automatic reply: hello"),
         mail(subject="Out of office"),
+        mail(subject="Re: Fwd: Automatic reply: hello"),
     ],
 )
 def test_other_senders_and_automatic_replies_are_not_answers(ignored):

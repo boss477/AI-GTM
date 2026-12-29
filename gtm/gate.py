@@ -540,7 +540,7 @@ class Queue:
                 raise GateError("That outcome is already recorded")
             self.log(db, plan_id, "outcome", outcome)
             message = json.loads(row["payload"])
-            if outcome in ANSWERED:
+            if outcome in ANSWERED and message["connector"] == "gmail":
                 self._stop_again(db, message["recipient"], message["mode"])
             if outcome in ("bounced", "unsubscribed"):
                 self._suppress(db, plan_id, message["recipient"], outcome)
@@ -633,7 +633,6 @@ class Queue:
             due = [a for a, (_, emails) in people.items() if emails[-1]["sent_at"] > recent]
             due.sort(key=lambda address: checked.get(address, 0.0))
         found = {"checked": 0, "replied": 0, "bounced": 0, "failed": 0}
-        found["not_checked"] = len(due[REPLY_BATCH:])
         problem = ""
         for address in due[:REPLY_BATCH]:
             since, emails = people[address]
@@ -652,6 +651,7 @@ class Queue:
                 found[finding.outcome] += 1
         if problem and not found["checked"]:
             raise GateError(f"Could not check for replies: {problem}")
+        found["not_checked"] = len(due) - found["checked"] - found["failed"]
         return found
 
     def _record_finding(
